@@ -83,7 +83,7 @@
     stats: null,
     messages: [],
     maps: { pax: null, drv: null, disp: null },
-    pax: { rideId: null, quote: null, fare: 5, offerMap: [], busy: false },
+    pax: { rideId: null, token: '', quote: null, fare: 5, offerMap: [], busy: false, ride: null, gps: null },
     drv: { id: null, rideId: null, busy: false },
     wa: { phone: '+263771234567', busy: false, greeted: false, seen: [] },
     view: 'home',
@@ -181,6 +181,7 @@
       S.drivers = d.drivers || [];
       S.rides = r.rides || [];
       S.stats = st;
+      if (S.pax.rideId) { try { S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId); } catch (e) { if (/not found/i.test(e.message)) clearPaxRide(); } }
       paintAll();
     } catch (e) { /* transient */ }
   }
@@ -410,6 +411,10 @@
 
     const req = $('#pax-request');
     if (req) req.addEventListener('click', requestRide);
+    const gps = $('#pax-gps');
+    if (gps) gps.addEventListener('click', useMyLocation);
+    if (from) from.addEventListener('input', () => { S.pax.gps = null; const n = $('#pax-gps-note'); if (n) n.textContent = ''; });
+    restorePassenger();
     const pc = $('#pax-city');
     if (pc) pc.addEventListener('change', onPaxCity);
   }
@@ -490,10 +495,61 @@
     $$('.pill[data-fare]').forEach((p) => p.classList.toggle('active', Math.abs(Number(p.dataset.fare) - S.pax.fare) < 0.01));
   }
 
+  /* A booking lives in this browser: the ride id and its secret token are kept in
+   * localStorage so a refresh (or a dropped data connection) never loses a ride. */
+  const PAX_KEY = 'famba_pax';
+  function loadPaxStore() { try { return JSON.parse(localStorage.getItem(PAX_KEY) || '{}'); } catch (e) { return {}; } }
+  function savePaxStore(patch) { localStorage.setItem(PAX_KEY, JSON.stringify(Object.assign(loadPaxStore(), patch))); }
+  const paxHeaders = () => ({ 'x-passenger-token': S.pax.token || '' });
+
+  function restorePassenger() {
+    const st = loadPaxStore();
+    const name = $('#pax-name'), phone = $('#pax-phone');
+    if (name && st.name) name.value = st.name;
+    if (phone && st.phone) phone.value = st.phone;
+    if (st.rideId && st.token) { S.pax.rideId = st.rideId; S.pax.token = st.token; syncPaxRide(); }
+  }
+
+  /** Fetch the passenger's own ride directly, so it never falls off the 40-ride feed. */
+  async function syncPaxRide() {
+    if (!S.pax.rideId) return;
+    try {
+      S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId);
+      paintPassenger();
+    } catch (e) {
+      if (/not found/i.test(e.message)) clearPaxRide();
+    }
+  }
+
+  function clearPaxRide() {
+    S.pax.rideId = null; S.pax.token = ''; S.pax.ride = null;
+    savePaxStore({ rideId: null, token: null });
+    paintPassenger();
+  }
+
+  function useMyLocation() {
+    const note = $('#pax-gps-note');
+    if (!navigator.geolocation) { if (note) note.textContent = 'Your browser cannot share a location. Type your pickup instead.'; return; }
+    if (note) note.textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition((pos) => {
+      S.pax.gps = { lat: pos.coords.latitude, lng: pos.coords.longitude, name: 'My location', city: paxCity() };
+      $('#pax-from').value = 'My location';
+      if (note) note.textContent = 'Using your exact location (±' + Math.round(pos.coords.accuracy) + ' m).';
+      quotePassenger();
+    }, () => {
+      S.pax.gps = null;
+      if (note) note.textContent = 'Could not get your location. Allow location access, or type your pickup.';
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  }
+
   async function requestRide() {
     if (S.pax.busy) return;
     const from = $('#pax-from').value.trim();
     const to = $('#pax-to').value.trim();
+    const name = $('#pax-name').value.trim();
+    const phone = $('#pax-phone').value.trim();
+    if (name.length < 2) return toast('Enter your name', 'err');
+    if (!/^[+\d][\d\s-]{8,}$/.test(phone)) return toast('Enter your phone number, e.g. 0771234567', 'err');
     if (!from || !to) return toast('Add a pickup and a drop-off', 'err');
 
     S.pax.busy = true;
@@ -505,14 +561,18 @@
       const d = await apiPost('/api/rides', {
         city: paxCity(),
         from: from,
+        pickup: S.pax.gps && from === 'My location' ? S.pax.gps : undefined,
         to: to,
         fareUsd: S.pax.fare,
         payment: $('#pax-payment').value,
-        passengerPhone: '+263771234567',
-        passengerName: 'You',
+        passengerPhone: phone,
+        passengerName: name,
       });
       S.pax.rideId = d.ride.id;
-      toast('Offer sent to ' + d.offersSent + ' drivers nearby');
+      S.pax.token = d.passengerToken;
+      S.pax.ride = d.ride;
+      savePaxStore({ rideId: d.ride.id, token: d.passengerToken, name: name, phone: phone });
+      toast(d.offersSent ? 'Offer sent to ' + d.offersSent + ' driver' + (d.offersSent === 1 ? '' : 's') + ' nearby' : 'No drivers are online near you right now. We will keep looking for 3 minutes.');
       paintPassenger();
       scheduleRefresh();
 
@@ -520,14 +580,13 @@
       toast(e.message, 'err');
     } finally {
       S.pax.busy = false;
-      btn.disabled = false;
-      btn.textContent = 'Find a driver';
+      paintPassenger();
     }
   }
 
   function currentPaxRide() {
     if (!S.pax.rideId) return null;
-    return S.rides.find((r) => r.id === S.pax.rideId) || null;
+    return S.pax.ride || S.rides.find((r) => r.id === S.pax.rideId) || null;
   }
 
   function paintPassenger() {
@@ -535,6 +594,13 @@
 
     const offersPanel = $('#pax-offers-panel');
     const statusPanel = $('#pax-status-panel');
+
+    const reqBtn = $('#pax-request');
+    if (reqBtn && !S.pax.busy) {
+      const live = !!ride && ['requested', 'offered', 'accepted', 'arrived', 'started'].includes(ride.status);
+      reqBtn.disabled = live;
+      reqBtn.textContent = live ? 'Ride in progress' : 'Find a driver';
+    }
 
     if (!ride) {
       if (offersPanel) offersPanel.style.display = 'none';
@@ -584,7 +650,7 @@
   async function chooseOffer(offerId) {
     if (!S.pax.rideId) return;
     try {
-      await apiPost('/api/rides/' + S.pax.rideId + '/choose', { offerId: offerId });
+      await apiPost('/api/rides/' + S.pax.rideId + '/choose', { offerId: offerId }, paxHeaders());
       toast('Driver confirmed — they are on the way');
       await refresh();
     } catch (e) {
@@ -633,14 +699,39 @@
       rows.push('<div class="row between"><span class="small muted">Trip code</span><span class="mono" style="font-size:19px;letter-spacing:.16em;color:var(--gold-500)">' + esc(ride.code) + '</span></div>');
     }
 
-    if (['accepted', 'arrived'].includes(ride.status)) {
-      rows.push('<button class="btn btn-ghost btn-block btn-sm mt-2" data-cancel="' + ride.id + '">Cancel ride</button>');
+    if (who === 'passenger') {
+      const open = ['requested', 'offered', 'accepted', 'arrived'].includes(ride.status);
+      if (ride.status === 'requested' || ride.status === 'offered') {
+        rows.push('<p class="small muted mt-2">Waiting for drivers. Your offer stays open for about 3 minutes.</p>');
+      }
+      if (open) {
+        rows.push('<button class="btn btn-ghost btn-block btn-sm mt-2" data-cancel="' + ride.id + '">Cancel ride</button>');
+      }
+      if (ride.status === 'completed') {
+        rows.push('<div class="divider"></div>');
+        if (ride.passengerRating) {
+          rows.push('<p class="small center">You rated this trip ' + '★'.repeat(ride.passengerRating) + '. Thank you!</p>');
+        } else {
+          rows.push('<p class="small center">How was ' + esc(ride.driverName || 'your driver') + '?</p>' +
+            '<div class="pills" style="justify-content:center">' + [1, 2, 3, 4, 5].map((n) =>
+              '<span class="pill" data-rate="' + n + '">' + n + ' ★</span>').join('') + '</div>');
+        }
+      }
+      if (['completed', 'cancelled', 'expired'].includes(ride.status)) {
+        rows.push('<button class="btn btn-primary btn-block btn-sm mt-2" data-newride="1">' + (ride.status === 'completed' ? 'Book another ride' : 'Try again') + '</button>');
+      }
       setTimeout(() => {
         const b = $('[data-cancel="' + ride.id + '"]');
         if (b) b.addEventListener('click', async () => {
-          try { await apiPost('/api/rides/' + ride.id + '/cancel', { by: 'passenger' }); toast('Ride cancelled'); refresh(); }
+          try { await apiPost('/api/rides/' + ride.id + '/cancel', {}, paxHeaders()); toast('Ride cancelled'); await syncPaxRide(); refresh(); }
           catch (e) { toast(e.message, 'err'); }
         });
+        $$('[data-rate]').forEach((p) => p.addEventListener('click', async () => {
+          try { await apiPost('/api/rides/' + ride.id + '/rate', { stars: Number(p.dataset.rate) }, paxHeaders()); toast('Thanks for rating your driver'); await syncPaxRide(); }
+          catch (e) { toast(e.message, 'err'); }
+        }));
+        const nr = $('[data-newride]');
+        if (nr) nr.addEventListener('click', clearPaxRide);
       }, 0);
     }
 

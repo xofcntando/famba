@@ -164,6 +164,12 @@ npm test             # no test framework
 
 Node 18 or newer. Four dependencies — `express`, `compression`, `dotenv`, `mongodb` — and no build step. Set `MONGODB_URI` to store everything in MongoDB; without it state lives in `data/famba.json`, written atomically (temp file, then rename).
 
+### Booking from the website (no WhatsApp)
+
+A passenger can book entirely in the browser on `/#passenger`: name, phone number, pickup (typed, or the GPS button), drop-off and the fare they offer. Nearby drivers still receive the request on WhatsApp, bid, and the passenger picks one on the page. They then follow the trip, can cancel, and rate the driver afterwards.
+
+How it is kept safe: each booking returns a secret token that only that browser holds (it is saved in `localStorage`, so a refresh does not lose the ride). Choosing a driver, cancelling and rating all require it. The phone number is shown to the matched driver only and is masked everywhere else. Web passengers get no WhatsApp messages. Bookings are limited to 6 per IP per 15 minutes and one open ride per phone number. Driver-side actions (accept, counter, arrive, start, complete) now require the driver's own login token.
+
 ### The five screens
 
 | Route | What it is |

@@ -24,7 +24,6 @@ const drivers = require('./lib/drivers');
 const rides = require('./lib/rides');
 const wa = require('./lib/whatsapp');
 const conversation = require('./lib/conversation');
-const seed = require('./lib/seed');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -50,6 +49,7 @@ app.get('/api/health', (req, res) => {
     providerConfigured: wa.configured(),
     streamClients: events.count(),
     city: db.data.meta.city,
+    storage: db.useMongo() ? 'mongodb' : 'file',
   });
 });
 
@@ -60,6 +60,7 @@ app.get('/api/config', (req, res) => {
     provider: wa.providerName(),
     providerConfigured: wa.configured(),
     settings: s,
+    platform: { feePct: s.commissionPct, innbucksNumber: s.innbucksNumber, maxFeeOwedCents: s.maxFeeOwedCents },
     fare: geo.FARE,
     cities: Object.keys(geo.CITIES).map((k) => ({ key: k, name: geo.CITIES[k].name })),
     placeCount: geo.allPlaces().length,
@@ -79,25 +80,95 @@ app.get('/api/drivers', (req, res) => {
   const city = (req.query.city || '').toLowerCase();
   const list = drivers.all()
     .filter((d) => d.verified && (!city || d.city === city))
-    .map((d) => ({ ...drivers.publicView(d), available: drivers.isAvailable(d) }))
+    .map((d) => ({ ...drivers.publicView(d), phone: maskPhone(d.phone), innbucks: undefined, feeOwedCents: undefined, available: drivers.isAvailable(d) }))
     .sort((a, b) => (b.available ? 1 : 0) - (a.available ? 1 : 0) || b.trips - a.trips);
   res.json({ count: list.length, drivers: list });
 });
 
-app.post('/api/drivers/:id/online', (req, res) => {
+function maskPhone(p) {
+  const x = String(p || '');
+  return x.length > 6 ? x.slice(0, 6) + '***' + x.slice(-2) : '***';
+}
+
+/** Driver-only actions need the token issued at registration/login. */
+function driverAuth(req, res, next) {
   const d = drivers.byId(req.params.id);
   if (!d) return res.status(404).json({ error: 'Driver not found' });
-  drivers.setOnline(d, true);
+  if (!drivers.authorized(d, req.get('x-driver-token'))) return res.status(401).json({ error: 'Please log in again' });
+  req.driver = d;
+  next();
+}
+
+function adminAuth(req, res, next) {
+  const key = process.env.ADMIN_KEY;
+  if (!key) return res.status(403).json({ error: 'Admin is disabled: set ADMIN_KEY on the server' });
+  if (req.get('x-admin-key') !== key) return res.status(401).json({ error: 'Wrong admin key' });
+  next();
+}
+
+/** Register a real driver: name, phone, car, plate, city, location, own InnBucks, PIN. */
+app.post('/api/drivers/register', (req, res) => {
+  try {
+    const d = drivers.register(req.body || {});
+    res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
+  } catch (e) { res.status(422).json({ error: e.message }); }
+});
+
+app.post('/api/drivers/login', (req, res) => {
+  try {
+    const d = drivers.login((req.body || {}).phone, (req.body || {}).pin);
+    res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
+  } catch (e) { res.status(401).json({ error: e.message }); }
+});
+
+/** The driver's own account, including what they owe the platform. */
+app.get('/api/drivers/:id/me', driverAuth, (req, res) => {
+  const d = req.driver;
+  const s = db.data.settings;
+  res.json({
+    driver: drivers.publicView(d),
+    fee: { pct: s.commissionPct, owedCents: d.feeOwedCents || 0, blocked: drivers.feeBlocked(d), payTo: s.innbucksNumber },
+    payments: db.data.payments.filter((p) => p.driverId === d.id).slice(-10).reverse(),
+  });
+});
+
+app.post('/api/drivers/:id/pay', driverAuth, (req, res) => {
+  try {
+    const p = drivers.reportPayment(req.driver, req.body.reference, Math.round(Number(req.body.amountUsd) * 100));
+    res.json({ ok: true, payment: p });
+  } catch (e) { res.status(422).json({ error: e.message }); }
+});
+
+app.post('/api/drivers/:id/online', driverAuth, (req, res) => {
+  const d = req.driver;
+  try { drivers.setOnline(d, true); } catch (e) { return res.status(402).json({ error: e.message }); }
   events.emit('driver:online', drivers.publicView(d));
   res.json({ ok: true, driver: drivers.publicView(d) });
 });
 
-app.post('/api/drivers/:id/offline', (req, res) => {
-  const d = drivers.byId(req.params.id);
-  if (!d) return res.status(404).json({ error: 'Driver not found' });
+app.post('/api/drivers/:id/offline', driverAuth, (req, res) => {
+  const d = req.driver;
   drivers.setOnline(d, false);
   events.emit('driver:offline', drivers.publicView(d));
   res.json({ ok: true, driver: drivers.publicView(d) });
+});
+
+/* Admin: confirm InnBucks fee payments (check your InnBucks wallet, then confirm). */
+app.get('/api/admin/payments', adminAuth, (req, res) => {
+  res.json({ payments: db.data.payments.slice().reverse(), drivers: drivers.all().map((d) => ({ id: d.id, name: d.name, phone: d.phone, city: d.city, feeOwedCents: d.feeOwedCents || 0, trips: d.trips })) });
+});
+app.post('/api/admin/payments/:id/confirm', adminAuth, (req, res) => {
+  try { res.json({ ok: true, payment: drivers.confirmPayment(req.params.id) }); } catch (e) { res.status(422).json({ error: e.message }); }
+});
+app.post('/api/admin/payments/:id/reject', adminAuth, (req, res) => {
+  try { res.json({ ok: true, payment: drivers.rejectPayment(req.params.id) }); } catch (e) { res.status(422).json({ error: e.message }); }
+});
+app.delete('/api/admin/drivers/:id', adminAuth, (req, res) => {
+  const i = drivers.all().findIndex((d) => d.id === req.params.id);
+  if (i < 0) return res.status(404).json({ error: 'Driver not found' });
+  drivers.all().splice(i, 1);
+  db.save();
+  res.json({ ok: true });
 });
 
 /**
@@ -105,9 +176,8 @@ app.post('/api/drivers/:id/offline', (req, res) => {
  * coordinates and normalises both through the same gazetteer the WhatsApp bot
  * uses, so the console and the chat can never disagree about where a driver is.
  */
-app.post('/api/drivers/:id/location', (req, res) => {
-  const d = drivers.byId(req.params.id);
-  if (!d) return res.status(404).json({ error: 'Driver not found' });
+app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
+  const d = req.driver;
 
   const { lat, lng, name, place } = req.body || {};
   let resolved = null;
@@ -244,7 +314,9 @@ app.post('/api/rides/:id/complete', rideAction(async (r) => {
   rides.transition(r.id, 'completed', 'Trip completed');
   if (r.passengerPhone) {
     await conversation.say(r.passengerPhone,
-      `\u2705 You have arrived at *${r.dropoff.name}*.\n\nTotal: *$${r.fareUsd.toFixed(2)}* (ZiG ${geo.toZig(r.fareUsd)}).\n\nReply with a rating 1\u20135 for your driver.`);
+      `\u2705 You have arrived at *${r.dropoff.name}*.\n\nTotal: *$${r.fareUsd.toFixed(2)}* (ZiG ${geo.toZig(r.fareUsd)}).\n` +
+      (r.payment === 'innbucks' && drivers.byId(r.driverId) && drivers.byId(r.driverId).innbucks ? `Pay your driver by InnBucks: *${drivers.byId(r.driverId).innbucks}*\n` : '') +
+      `\nReply with a rating 1\u20135 for your driver.`);
   }
   return rides.byId(r.id);
 }));
@@ -372,10 +444,9 @@ function startTimers() {
 
 /* -------------------------------------------------------------------- boot */
 
-function boot() {
-  const made = seed.run();
-  if (made) console.log(`[famba] seeded ${made} demo drivers around Harare`);
-
+async function boot() {
+  const backend = await db.init();
+  console.log('[famba] storage: ' + backend.backend + (backend.db ? ' (' + backend.db + ')' : ''));
   startTimers();
 
   const server = app.listen(PORT, () => {
@@ -389,8 +460,7 @@ function boot() {
 
   const shutdown = () => {
     console.log('\n[famba] shutting down, flushing store…');
-    db.persistNow();
-    server.close(() => process.exit(0));
+    db.close().finally(() => server.close(() => process.exit(0)));
     setTimeout(() => process.exit(0), 2000).unref();
   };
   process.on('SIGINT', shutdown);
@@ -399,6 +469,6 @@ function boot() {
   return server;
 }
 
-if (require.main === module) boot();
+if (require.main === module) boot().catch((e) => { console.error('[famba] failed to start:', e.message); process.exit(1); });
 
 module.exports = { app, boot };

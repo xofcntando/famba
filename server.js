@@ -24,6 +24,7 @@ const drivers = require('./lib/drivers');
 const rides = require('./lib/rides');
 const wa = require('./lib/whatsapp');
 const conversation = require('./lib/conversation');
+const admin = require('./lib/admin');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -99,12 +100,19 @@ function driverAuth(req, res, next) {
   next();
 }
 
-function adminAuth(req, res, next) {
-  const key = process.env.ADMIN_KEY;
-  if (!key) return res.status(403).json({ error: 'Admin is disabled: set ADMIN_KEY on the server' });
-  if (req.get('x-admin-key') !== key) return res.status(401).json({ error: 'Wrong admin key' });
-  next();
-}
+const adminAuth = admin.middleware;
+
+app.post('/api/admin/login', (req, res) => {
+  try {
+    const b = req.body || {};
+    res.json({ ok: true, token: admin.login(req.ip, String(b.username || ''), String(b.password || '')) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  admin.logout(req.get('x-admin-token'));
+  res.json({ ok: true });
+});
 
 /** Register a real driver: name, phone, car, plate, city, location, own InnBucks, PIN. */
 app.post('/api/drivers/register', (req, res) => {
@@ -142,14 +150,14 @@ app.post('/api/drivers/:id/pay', driverAuth, (req, res) => {
 app.post('/api/drivers/:id/online', driverAuth, (req, res) => {
   const d = req.driver;
   try { drivers.setOnline(d, true); } catch (e) { return res.status(402).json({ error: e.message }); }
-  events.emit('driver:online', drivers.publicView(d));
+  events.emit('driver:online', drivers.safeView(d));
   res.json({ ok: true, driver: drivers.publicView(d) });
 });
 
 app.post('/api/drivers/:id/offline', driverAuth, (req, res) => {
   const d = req.driver;
   drivers.setOnline(d, false);
-  events.emit('driver:offline', drivers.publicView(d));
+  events.emit('driver:offline', drivers.safeView(d));
   res.json({ ok: true, driver: drivers.publicView(d) });
 });
 
@@ -179,12 +187,33 @@ app.delete('/api/admin/drivers/:id', adminAuth, (req, res) => {
 app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
   const d = req.driver;
 
-  const { lat, lng, name, place } = req.body || {};
+  const { lat, lng, name, place, live, accuracy, heading, speed } = req.body || {};
   let resolved = null;
 
   if (lat != null && lng != null) {
-    resolved = { name: name || 'Shared location', lat: Number(lat), lng: Number(lng), city: d.city };
-    drivers.touchLocation(d, resolved, 'pin');
+    const la = Number(lat);
+    const ln = Number(lng);
+    // Reject junk, and the (0,0) "null island" some phones report before they have a fix.
+    if (!isFinite(la) || !isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180 || (la === 0 && ln === 0)) {
+      return res.status(422).json({ error: 'That location is not valid' });
+    }
+
+    if (live) {
+      // Real GPS from the driver's phone. Phones can fire several fixes a second, so
+      // drop anything that arrives faster than we could usefully show it.
+      const gap = Date.now() - (d.locationAt || 0);
+      if (d.locationSource === 'gps' && gap < 1500) return res.json({ ok: true, throttled: true, driver: drivers.publicView(d) });
+      const near = geo.nearby({ lat: la, lng: ln }, 4, d.city)[0];
+      resolved = { name: near ? 'Near ' + near.name : 'On the road', lat: la, lng: ln, city: d.city };
+      drivers.touchLocation(d, resolved, 'gps', {
+        accuracyM: accuracy != null ? Number(accuracy) : null,
+        heading: heading != null && heading !== '' ? Number(heading) : null,
+        speedMps: speed != null && speed !== '' ? Number(speed) : null,
+      });
+    } else {
+      resolved = { name: name || 'Shared location', lat: la, lng: ln, city: d.city };
+      drivers.touchLocation(d, resolved, 'pin');
+    }
   } else {
     const q = place || name || '';
     const r = geo.resolve(q, { city: d.city });
@@ -194,7 +223,16 @@ app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
   }
 
   conversation.pushDriverLocation(d).catch(() => {});
-  res.json({ ok: true, resolved, driver: drivers.publicView(d) });
+
+  // Tell the driver's own phone how close they are to the current stop, so arrival
+  // is judged on the same numbers the passenger sees.
+  const ride = rides.activeForDriver(d.id);
+  let proximity = null;
+  if (ride && ['accepted', 'arrived', 'started'].includes(ride.status)) {
+    const target = ride.status === 'started' ? ride.dropoff : ride.pickup;
+    proximity = { rideId: ride.id, stage: ride.status === 'started' ? 'dropoff' : 'pickup', metres: Math.round(geo.haversineKm(resolved, target) * 1000) };
+  }
+  res.json({ ok: true, resolved, proximity, driver: drivers.publicView(d) });
 });
 
 /* ------------------------------------------------------------------- quote */
@@ -252,9 +290,19 @@ app.post('/api/rides', async (req, res) => {
     if (open) return res.status(409).json({ error: 'You already have a ride in progress', rideId: open.id });
 
     const city = (b.city || 'harare').toLowerCase();
-    const a = b.pickup && b.pickup.lat != null
-      ? { ok: true, place: { name: String(b.pickup.name || 'My location').slice(0, 60), lat: Number(b.pickup.lat), lng: Number(b.pickup.lng), city } }
-      : geo.resolve(b.from || '', { city });
+    let a;
+    if (b.pickup && b.pickup.lat != null) {
+      const la = Number(b.pickup.lat), ln = Number(b.pickup.lng);
+      if (!isFinite(la) || !isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180 || (la === 0 && ln === 0)) {
+        return res.status(422).json({ error: 'Pickup location is not valid', field: 'from' });
+      }
+      // A real GPS pin has no name. Tell the driver which area it is in.
+      const near = geo.nearby({ lat: la, lng: ln }, 4, city)[0];
+      const label = near ? 'My location (near ' + near.name + ')' : String(b.pickup.name || 'My location').slice(0, 60);
+      a = { ok: true, place: { name: label, lat: la, lng: ln, city } };
+    } else {
+      a = geo.resolve(b.from || '', { city });
+    }
     const z = geo.resolve(b.to || '', { city });
     if (!a.ok) return res.status(422).json({ error: 'Pickup not understood', field: 'from', candidates: a.candidates || [] });
     if (!z.ok) return res.status(422).json({ error: 'Drop-off not understood', field: 'to', candidates: z.candidates || [] });

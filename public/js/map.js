@@ -310,8 +310,10 @@
     /* ---- live layers ---- */
     const rideLayer = el('g', { class: 'layer-rides' });
     const driverLayer = el('g', { class: 'layer-drivers' });
+    const meLayer = el('g', { class: 'layer-me' });
     svg.appendChild(rideLayer);
     svg.appendChild(driverLayer);
+    svg.appendChild(meLayer);
 
     container.appendChild(svg);
 
@@ -438,7 +440,24 @@
       requestAnimationFrame(step);
     }
 
-    return { svg, project, setDrivers, setRides, ping, width: W, height: H };
+    /** The viewer's own real GPS position: a blue dot with an accuracy halo. Pass null to clear. */
+    function setMe(fix) {
+      meLayer.innerHTML = '';
+      if (!fix || fix.lat == null) return;
+      const [x, y] = project(fix.lat, fix.lng);
+      const g = el('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, filter: 'url(#pinShadow)' });
+      const halo = el('circle', { cx: 0, cy: 0, r: 16, fill: '#4DA3FF', opacity: '0.18' });
+      const pulse = el('animate', { attributeName: 'r', values: '12;22;12', dur: '2.4s', repeatCount: 'indefinite' });
+      halo.appendChild(pulse);
+      g.appendChild(halo);
+      g.appendChild(el('circle', { cx: 0, cy: 0, r: 7, fill: '#4DA3FF', stroke: '#FFFFFF', 'stroke-width': 2.5 }));
+      const t = el('title');
+      t.textContent = 'You are here' + (fix.accuracy ? ' (\u00b1' + Math.round(fix.accuracy) + ' m)' : '');
+      g.appendChild(t);
+      meLayer.appendChild(g);
+    }
+
+    return { svg, project, setDrivers, setRides, setMe, ping, width: W, height: H };
   }
 
   global.FambaMap = { create, projector, arc };

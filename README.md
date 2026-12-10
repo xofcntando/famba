@@ -21,6 +21,16 @@ Famba:     ✅ Request sent! Your code is 5547.
 
 ---
 
+## Live location, voice alerts and admin login
+
+**Real GPS.** Drivers tap *Share my live GPS* (it also starts when they go online). The phone's own position is sent every few seconds while moving, plus a heartbeat so presence does not expire at a rank. Fixes are validated and throttled on the server, named after the nearest suburb, and shown on the map with heading and accuracy. Passengers who book with *My location* send a real pin, and see their own blue dot and their driver's live ETA. The passenger's live position stays on their phone.
+
+**Voice.** Both sides get spoken alerts (Web Speech API, with a chime and vibration as fallback): driver matched, approaching, arrived at pickup, trip started, almost at the destination, reached the destination, trip complete. Arrival is judged on the phone with an accuracy-aware radius and two consecutive fixes, so one bad GPS reading cannot fire it. Drivers can tick *Mark arrived automatically*, and get a *Navigate* button that opens Google Maps.
+
+Browsers pause GPS when the screen locks, so the driver page requests a screen wake lock and the driver must keep it open while online.
+
+**Admin login.** Set `ADMIN_USER` and `ADMIN_PASS` in the server environment (never in code - this repo is public). Dispatch > Subscriptions shows a login form; sessions last 12 hours and five wrong attempts lock an address for 15 minutes. The old `ADMIN_KEY` header still works.
+
 ## Why this shape
 
 Zimbabwe's ride-hailing market is small, cash-heavy and price-sensitive. Three constraints shaped every decision here.

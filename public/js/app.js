@@ -86,7 +86,7 @@
     pax: { rideId: null, token: '', quote: null, fare: 5, offerMap: [], busy: false, ride: null, gps: null },
     drv: { id: null, rideId: null, busy: false },
     wa: { phone: '+263771234567', busy: false, greeted: false, seen: [] },
-    live: { tracker: null, drvWatch: null, paxWatch: null, drvFix: null, paxFix: null, atTarget: '', lastSendErr: 0 },
+    live: { tracker: null, drvWatch: null, paxWatch: null, drvFix: null, paxFix: null, atTarget: '', lastSendErr: 0, nav: null, navKey: '', navBusy: false, navFailedKey: '', navLastFetch: 0 },
     view: 'home',
   };
 
@@ -808,6 +808,7 @@
           S.live.drvFix = fix;
           if (S.maps.drv) S.maps.drv.setMe(fix);
           drvArrivalCheck(fix);
+          navTick(fix);
         },
         onSend: async (fix) => {
           const me = myDriver();
@@ -834,7 +835,7 @@
       });
     }
     const w = S.live.drvWatch;
-    if (forceStop || !gpsPref() || !d) { if (w.running()) { w.stop(); S.live.drvFix = null; if (S.maps.drv) S.maps.drv.setMe(null); } if (btn) btn.textContent = '📡 Share my live GPS'; return; }
+    if (forceStop || !gpsPref() || !d) { if (w.running()) { w.stop(); S.live.drvFix = null; if (S.maps.drv) S.maps.drv.setMe(null); clearNav(); } if (btn) btn.textContent = '📡 Share my live GPS'; return; }
     if (!w.running()) w.start();
   }
 
@@ -856,6 +857,74 @@
         paintDriver();
       }
     }
+  }
+
+
+  /* --- driver: spoken turn-by-turn ---------------------------------------- */
+
+  const navPref = () => localStorage.getItem('famba_nav') !== '0';
+
+  function paintNavCard(u, target) {
+    const card = $('#drv-nav');
+    if (!card) return;
+    if (!u) { card.style.display = 'none'; return; }
+    card.style.display = 'flex';
+    const next = u.next;
+    $('#drv-nav-arrow').textContent = next ? next.arrow : '🏁';
+    $('#drv-nav-text').textContent = next && next.text ? next.text : 'Continue to ' + (target || 'your destination');
+    $('#drv-nav-dist').textContent = (next ? 'in ' + L.fmtDist(next.metres) + ' · ' : '') + L.fmtDist(u.remainingM) + ' to ' + (target || 'go') + (u.etaS ? ' · ~' + Math.max(1, Math.round(u.etaS / 60)) + ' min' : '');
+  }
+
+  function clearNav() {
+    S.live.nav = null; S.live.navKey = '';
+    paintNavCard(null);
+    if (S.maps.drv) S.maps.drv.setRoute(null);
+  }
+
+  async function fetchNavRoute(ride, stage, reroute) {
+    const d = myDriver();
+    if (!d || S.live.navBusy) return;
+    S.live.navBusy = true;
+    S.live.navLastFetch = Date.now();
+    const key = ride.id + ':' + stage;
+    try {
+      const r = await apiPost('/api/drivers/' + d.id + '/route', {});
+      if (r.rideId !== ride.id || r.stage !== stage) return;
+      S.live.nav = L.createNav(r.route);
+      S.live.nav.target = r.target.name;
+      S.live.navKey = key;
+      S.live.navFailedKey = '';
+      if (S.maps.drv) S.maps.drv.setRoute(S.live.nav.route.pts);
+      if (reroute) L.voice.speak('Rerouting.', { interrupt: true });
+    } catch (e) {
+      if (S.live.navFailedKey !== key) {
+        S.live.navFailedKey = key;
+        L.voice.speak('Voice directions are not available right now. Use the Navigate button.', { interrupt: false });
+        toast('Directions unavailable: ' + e.message, 'err');
+      }
+    } finally { S.live.navBusy = false; }
+  }
+
+  /** Runs on every GPS fix: fetch a route when a leg begins, speak each turn, reroute if lost. */
+  function navTick(fix) {
+    const d = myDriver();
+    if (!d) return;
+    const ride = S.rides.find((r) => r.driverId === d.id && ['accepted', 'started'].includes(r.status));
+    if (!ride || !navPref()) { if (S.live.nav) clearNav(); return; }
+
+    const stage = ride.status === 'started' ? 'dropoff' : 'pickup';
+    const key = ride.id + ':' + stage;
+    if (S.live.navKey !== key) {
+      if (S.live.nav) clearNav();
+      if (S.live.navFailedKey !== key && Date.now() - S.live.navLastFetch > 6000) fetchNavRoute(ride, stage, false);
+      return;
+    }
+
+    const u = S.live.nav.update(fix);
+    if (!u) return;
+    paintNavCard(u, S.live.nav.target);
+    for (const e of u.events) L.voice.speak(e.text, { interrupt: true });
+    if (u.off && Date.now() - S.live.navLastFetch > 15000) fetchNavRoute(ride, stage, true);
   }
 
   /* --- passenger: real GPS (kept on the phone, never uploaded) ------------ */
@@ -946,6 +1015,12 @@
 
     const loc = $('#drv-loc');
     if (loc) loc.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendDriverLocation(); });
+
+    const navOn = $('#drv-nav-on');
+    if (navOn) {
+      navOn.checked = localStorage.getItem('famba_nav') !== '0';
+      navOn.addEventListener('change', () => { localStorage.setItem('famba_nav', navOn.checked ? '1' : '0'); if (!navOn.checked) clearNav(); });
+    }
 
     const gps = $('#drv-gps');
     if (gps) gps.addEventListener('click', () => { L.voice.prime(); const on = !(S.live.drvWatch && S.live.drvWatch.running()); gpsPref(on); syncDriverGps(!on); });

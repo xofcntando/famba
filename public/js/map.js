@@ -311,6 +311,8 @@
     const rideLayer = el('g', { class: 'layer-rides' });
     const driverLayer = el('g', { class: 'layer-drivers' });
     const meLayer = el('g', { class: 'layer-me' });
+    const routeLayer = el('g', { class: 'layer-route' });
+    svg.appendChild(routeLayer);
     svg.appendChild(rideLayer);
     svg.appendChild(driverLayer);
     svg.appendChild(meLayer);
@@ -440,6 +442,15 @@
       requestAnimationFrame(step);
     }
 
+    /** Draw the road route the driver is following. Pass null to clear. */
+    function setRoute(pts) {
+      routeLayer.innerHTML = '';
+      if (!pts || pts.length < 2) return;
+      const d = pts.map((p, i) => { const [x, y] = project(p.lat, p.lng); return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }).join(' ');
+      routeLayer.appendChild(el('path', { d, fill: 'none', stroke: '#0B1411', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '0.7' }));
+      routeLayer.appendChild(el('path', { d, fill: 'none', stroke: '#4DA3FF', 'stroke-width': 4.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    }
+
     /** The viewer's own real GPS position: a blue dot with an accuracy halo. Pass null to clear. */
     function setMe(fix) {
       meLayer.innerHTML = '';
@@ -457,7 +468,7 @@
       meLayer.appendChild(g);
     }
 
-    return { svg, project, setDrivers, setRides, setMe, ping, width: W, height: H };
+    return { svg, project, setDrivers, setRides, setMe, setRoute, ping, width: W, height: H };
   }
 
   global.FambaMap = { create, projector, arc };

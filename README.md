@@ -29,6 +29,8 @@ Famba:     ✅ Request sent! Your code is 5547.
 
 Browsers pause GPS when the screen locks, so the driver page requests a screen wake lock and the driver must keep it open while online.
 
+**Turn-by-turn voice.** Once a passenger picks a driver, the driver's phone gets a real road route (OpenStreetMap data via an OSRM server, fetched through Famba so the browser never calls it directly). It speaks "In 300 metres, turn right onto Samora Machel Avenue", repeats nearer, then "Turn right now", with warning distances that grow with speed. It follows progress along the road, so a skipped GPS fix cannot replay a turn, and it reroutes by itself after two fixes off the road. A card shows the next turn, distance and ETA, and the route is drawn on the map. The route leg switches from pickup to drop-off when the trip starts. `ROUTING_URL` sets the OSRM server; the default is the free public demo, so self-host OSRM or use a paid provider before you carry real volume.
+
 **Admin login.** Set `ADMIN_USER` and `ADMIN_PASS` in the server environment (never in code - this repo is public). Dispatch > Subscriptions shows a login form; sessions last 12 hours and five wrong attempts lock an address for 15 minutes. The old `ADMIN_KEY` header still works.
 
 ## Why this shape

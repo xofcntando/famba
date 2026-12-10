@@ -25,6 +25,7 @@ const rides = require('./lib/rides');
 const wa = require('./lib/whatsapp');
 const conversation = require('./lib/conversation');
 const admin = require('./lib/admin');
+const routing = require('./lib/routing');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -233,6 +234,32 @@ app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
     proximity = { rideId: ride.id, stage: ride.status === 'started' ? 'dropoff' : 'pickup', metres: Math.round(geo.haversineKm(resolved, target) * 1000) };
   }
   res.json({ ok: true, resolved, proximity, driver: drivers.publicView(d) });
+});
+
+/**
+ * Turn-by-turn route for the driver's current leg: to the pickup once the
+ * passenger has chosen them, then to the drop-off once the trip starts. The
+ * server picks both ends itself, so this cannot be used as an open routing proxy.
+ */
+const routeLog = new Map();
+app.post('/api/drivers/:id/route', driverAuth, async (req, res) => {
+  const d = req.driver;
+  try {
+    const last = routeLog.get(d.id) || 0;
+    if (Date.now() - last < 5000) return res.status(429).json({ error: 'Slow down' });
+    routeLog.set(d.id, Date.now());
+
+    const ride = rides.activeForDriver(d.id);
+    if (!ride || !['accepted', 'started'].includes(ride.status)) return res.status(409).json({ error: 'No trip to navigate' });
+    if (!d.location) return res.status(409).json({ error: 'Share your location first' });
+    const stage = ride.status === 'started' ? 'dropoff' : 'pickup';
+    const target = stage === 'dropoff' ? ride.dropoff : ride.pickup;
+
+    const out = await routing.route({ lat: d.location.lat, lng: d.location.lng }, { lat: target.lat, lng: target.lng });
+    res.json({ ok: true, rideId: ride.id, stage, target: { name: target.name, lat: target.lat, lng: target.lng }, route: out });
+  } catch (e) {
+    res.status(502).json({ error: 'Directions are unavailable right now' });
+  }
 });
 
 /* ------------------------------------------------------------------- quote */

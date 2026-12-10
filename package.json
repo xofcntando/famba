@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/geo.test.js && node test/nlp.test.js && node test/rides.test.js && node test/conversation.test.js && node test/drivers.test.js && node test/live.test.js && node test/features.test.js && node test/kyc.test.js && node test/webauth.test.js"
+    "test": "node test/geo.test.js && node test/nlp.test.js && node test/rides.test.js && node test/conversation.test.js && node test/drivers.test.js && node test/live.test.js && node test/features.test.js && node test/kyc.test.js && node test/webauth.test.js && node test/reverse.test.js"
   },
   "engines": {
     "node": ">=18"

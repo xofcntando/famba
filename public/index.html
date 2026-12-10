@@ -68,7 +68,7 @@
             Request a ride
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
-          <a class="btn btn-ghost" href="#driver">Drive &amp; keep 100%</a>
+          <a class="btn btn-wa" href="#driver" data-wa-join="driver"><svg class="wa-ico" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.23 8.24-8.23 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.22-8.23 8.22zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.56c.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.23-.16-.48-.29z"/></svg>Register as a driver</a>
         </div>
 
         <div class="hero-stats">
@@ -274,6 +274,37 @@
     </div>
   </section>
 
+  <!-- join on WhatsApp -->
+  <section class="section" id="join-whatsapp" style="padding-top:0">
+    <div class="wrap">
+      <div class="join-card">
+        <div class="join-copy">
+          <div class="kicker">Drive with Famba</div>
+          <h2>Your WhatsApp number is your driver account.</h2>
+          <p>
+            Message Famba once and you are registered. We create your driver account from the
+            number you message from, so there is nothing to download and no password to forget.
+          </p>
+          <ol class="join-steps">
+            <li><b>Send “driver”</b><span>Tap the button. WhatsApp opens with the word already typed.</span></li>
+            <li><b>Answer 5 quick questions</b><span>Name, car, plate, city and where you are now.</span></li>
+            <li><b>Verify and go online</b><span>Send your ID and 4 photos once, we approve you, then you take rides.</span></li>
+          </ol>
+          <div class="join-actions">
+            <a class="btn btn-wa" href="#whatsapp" data-wa-join="driver"><svg class="wa-ico" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.23 8.24-8.23 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.22-8.23 8.22zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.56c.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.23-.16-.48-.29z"/></svg>Register on WhatsApp</a>
+            <a class="btn btn-ghost" href="#driver">Use the website instead</a>
+          </div>
+          <p class="small muted" data-wa-join-note>Free for 7 days, then a flat $5 a month. You keep 100% of every fare.</p>
+        </div>
+        <div class="join-qr" data-wa-qrwrap hidden>
+          <div class="qr-box"><img data-wa-qr alt="QR code: register as a Famba driver on WhatsApp" width="190" height="190" /></div>
+          <b>Scan with your phone camera</b>
+          <span data-wa-number class="mono"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- driver economics -->
   <section class="section" style="padding-top:0">
     <div class="wrap">
@@ -456,30 +487,59 @@
     <div class="app-shell">
       <div>
         <div class="panel" id="drv-auth">
-          <div class="panel-head"><h3>Drive with Famba</h3><span class="sub">real drivers only</span></div>
+          <div class="panel-head"><h3>Drive with Famba</h3><span class="sub">WhatsApp is your account</span></div>
           <div class="panel-body">
-            <div class="row" style="gap:8px;margin-bottom:12px">
-              <button class="btn btn-primary btn-sm grow" id="drv-tab-reg" type="button">Register</button>
-              <button class="btn btn-ghost btn-sm grow" id="drv-tab-login" type="button">Log in</button>
+
+            <div class="wa-join">
+              <div class="wa-join-top">
+                <span class="wa-badge"><svg class="wa-ico" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.23 8.24-8.23 2.2 0 4.27.86 5.82 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.22-8.23 8.22zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.56c.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.23-.16-.48-.29z"/></svg></span>
+                <div><b>Register in WhatsApp</b><span>Fastest. About 2 minutes, nothing to install.</span></div>
+              </div>
+              <a class="btn btn-wa btn-block" href="#whatsapp" data-wa-join="driver">Open WhatsApp and register</a>
+              <div class="wa-join-qr" data-wa-qrwrap hidden>
+                <div class="qr-box sm"><img data-wa-qr alt="QR code: register as a Famba driver on WhatsApp" width="120" height="120" /></div>
+                <span>On a computer? Scan this with your phone.</span>
+              </div>
             </div>
-            <form id="drv-reg-form" autocomplete="off">
+
+            <div class="or-rule"><span>or continue on the website</span></div>
+
+            <form id="drv-step-phone" autocomplete="off">
+              <div class="field"><label for="wa-phone-in">Your WhatsApp number</label><input class="input" id="wa-phone-in" inputmode="tel" placeholder="0771234567" required /></div>
+              <button class="btn btn-ghost btn-block" type="submit" id="wa-code-send">Send me a code on WhatsApp</button>
+              <p class="small muted mt-1">We message a 6 digit code to that number. New or returning, it is the same step.</p>
+            </form>
+
+            <form id="drv-step-code" autocomplete="off" hidden>
+              <p class="small" id="wa-code-msg" style="margin-bottom:10px"></p>
+              <div class="field"><label for="wa-code-in">6 digit code</label><input class="input code-input" id="wa-code-in" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code" required /></div>
+              <button class="btn btn-primary btn-block" type="submit">Verify</button>
+              <div class="row between mt-1"><button class="link-btn" id="wa-code-back" type="button">Change number</button><button class="link-btn" id="wa-code-resend" type="button">Send again</button></div>
+            </form>
+
+            <form id="drv-reg-form" autocomplete="off" hidden>
+              <p class="small verified-line"><span class="tick">✓</span> WhatsApp confirmed: <b id="reg-phone-show"></b></p>
+              <input type="hidden" id="reg-phone" />
               <div class="field"><label for="reg-name">Full name</label><input class="input" id="reg-name" placeholder="Tapiwa Moyo" required /></div>
-              <div class="field"><label for="reg-phone">WhatsApp number</label><input class="input" id="reg-phone" inputmode="tel" placeholder="0771234567" required /></div>
-              <div class="field"><label for="reg-innbucks">Your InnBucks number</label><input class="input" id="reg-innbucks" inputmode="tel" placeholder="same as WhatsApp if blank" /></div>
               <div class="field"><label for="reg-vehicle">Car</label><input class="input" id="reg-vehicle" placeholder="Toyota Aqua, silver" required /></div>
               <div class="field"><label for="reg-plate">Number plate</label><input class="input" id="reg-plate" placeholder="AEB 1234" required /></div>
               <div class="field"><label for="reg-city">City</label><select class="select" id="reg-city"></select></div>
               <div class="field"><label for="reg-place">Where are you now?</label><div class="input-group"><input class="input" id="reg-place" placeholder="Suburb or landmark, e.g. Mkoba" required /><button class="btn btn-ghost btn-sm" id="reg-gps" type="button">📍 GPS</button></div><p class="small muted" id="reg-gps-note"></p></div>
-              <div class="field"><label for="reg-pin">Choose a 4-digit PIN</label><input class="input" id="reg-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required /></div>
+              <div class="field"><label for="reg-innbucks">Your InnBucks number</label><input class="input" id="reg-innbucks" inputmode="tel" placeholder="same as WhatsApp if blank" /></div>
+              <div class="field"><label for="reg-pin">Quick-login PIN <span class="muted">(optional)</span></label><input class="input" id="reg-pin" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" /></div>
               <p class="small muted">Famba takes no cut of your trips. Drivers pay <b class="sub-price">$5.00</b> a month by InnBucks to <b class="fee-number">0771629199</b> (first 7 days free).</p>
-              <button class="btn btn-primary btn-block mt-1" type="submit">Register as a driver</button>
+              <button class="btn btn-primary btn-block mt-1" type="submit">Create my driver account</button>
             </form>
-            <form id="drv-login-form" autocomplete="off" style="display:none">
-              <div class="field"><label for="login-phone">WhatsApp number</label><input class="input" id="login-phone" inputmode="tel" placeholder="0771234567" required /></div>
-              <div class="field"><label for="login-pin">PIN</label><input class="input" id="login-pin" type="password" inputmode="numeric" maxlength="4" required /></div>
-              <button class="btn btn-primary btn-block" type="submit">Log in</button>
-            </form>
-            <p class="small mt-1" id="drv-auth-err" style="color:var(--clay-500)"></p>
+
+            <details class="pin-login" id="drv-pin-box">
+              <summary>Log in with a PIN</summary>
+              <form id="drv-login-form" autocomplete="off">
+                <div class="field"><label for="login-phone">WhatsApp number</label><input class="input" id="login-phone" inputmode="tel" placeholder="0771234567" required /></div>
+                <div class="field"><label for="login-pin">PIN</label><input class="input" id="login-pin" type="password" inputmode="numeric" maxlength="4" required /></div>
+                <button class="btn btn-ghost btn-block" type="submit">Log in</button>
+              </form>
+            </details>
+            <p class="small mt-1" id="drv-auth-err" style="color:var(--clay-500)" role="alert"></p>
           </div>
         </div>
 
@@ -717,6 +777,15 @@
 </main>
 
 <!-- ============================================================= footer -->
+<!-- ====================================================== mobile tab bar -->
+<nav class="tabbar" aria-label="Main">
+  <a href="#home" data-nav="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+  <a href="#passenger" data-nav="passenger"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Ride</span></a>
+  <a href="#driver" data-nav="driver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="0.5"/><circle cx="16.5" cy="19" r="0.5"/></svg><span>Drive</span></a>
+  <a href="#dispatch" data-nav="dispatch"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>Dispatch</span></a>
+  <a href="#whatsapp" data-nav="whatsapp"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.7-5.2A8.5 8.5 0 1 1 21 12z"/></svg><span>Bot</span></a>
+</nav>
+
 <footer class="footer">
   <div class="wrap">
     <div class="footer-inner">

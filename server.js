@@ -28,6 +28,8 @@ const admin = require('./lib/admin');
 const routing = require('./lib/routing');
 const features = require('./lib/features');
 const kyc = require('./lib/kyc');
+const webauth = require('./lib/webauth');
+const join = require('./lib/join');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -66,6 +68,7 @@ app.get('/api/config', (req, res) => {
     settings: s,
     platform: { feePct: s.commissionPct, subscriptionUsd: s.subscriptionCents / 100, subscriptionDays: s.subscriptionDays, trialDays: s.trialDays, innbucksNumber: s.innbucksNumber },
     fare: geo.FARE,
+    whatsapp: join.info(),
     cities: Object.keys(geo.CITIES).map((k) => ({ key: k, name: geo.CITIES[k].name })),
     placeCount: geo.allPlaces().length,
     presenceTtlMin: Math.round(drivers.PRESENCE_TTL_MS / 60000),
@@ -117,19 +120,72 @@ app.post('/api/admin/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-/** Register a real driver: name, phone, car, plate, city, location, own InnBucks, PIN. */
+/* ------------------------------------------------- join on WhatsApp (QR) */
+
+app.get('/api/whatsapp/join', (req, res) => res.json(join.info()));
+
+app.get('/api/whatsapp/qr.svg', async (req, res) => {
+  const svg = await join.qrSvg(req.query.kind === 'passenger' ? 'passenger' : 'driver');
+  if (!svg) return res.status(404).json({ error: 'WHATSAPP_NUMBER is not set' });
+  res.set('Content-Type', 'image/svg+xml').set('Cache-Control', 'public, max-age=3600').send(svg);
+});
+
+/* ----------------- web access proven by a code sent to the driver's WhatsApp */
+
+/**
+ * Always answers the same way, so it cannot be used to find out which numbers
+ * are drivers. The website then asks for the code.
+ */
+app.post('/api/drivers/whatsapp/code', async (req, res) => {
+  try {
+    const phone = drivers.normPhone((req.body || {}).phone);
+    const code = webauth.issue(phone, req.ip);
+    const text = `Your Famba code is *${code}*. It works for 10 minutes. If you did not ask for it, ignore this message.`;
+    const r = await wa.send(phone, text, { otpCode: code });
+    res.json({ ok: true, delivered: r.ok !== false, provider: wa.providerName(), minutes: Math.round(webauth.CODE_TTL_MS / 60000) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+
+/**
+ * A right code for a registered number logs the driver in. A right code for a
+ * new number returns a one-use proof that /api/drivers/register insists on.
+ */
+app.post('/api/drivers/whatsapp/verify', (req, res) => {
+  const b = req.body || {};
+  const phone = drivers.normPhone(b.phone);
+  if (!phone || !webauth.check(phone, b.code)) return res.status(401).json({ error: 'That code is wrong or has expired. Ask for a new one.' });
+  const d = drivers.byPhone(phone);
+  if (d && (d.verified || d.pinHash)) {
+    drivers.openWebSession(d);
+    return res.json({ ok: true, status: 'logged_in', token: d.token, driver: drivers.publicView(d) });
+  }
+  res.json({ ok: true, status: 'new', phone, proof: webauth.makeProof(phone), draft: d ? { name: d.name, vehicle: d.vehicle, plate: d.plate, city: d.city } : null });
+});
+
+/** Register a real driver. The WhatsApp number must be proven first (see above). */
 app.post('/api/drivers/register', (req, res) => {
   try {
-    const d = drivers.register(req.body || {});
+    const b = req.body || {};
+    const phone = drivers.normPhone(b.phone);
+    if (!phone || !webauth.consumeProof(phone, b.proof)) {
+      return res.status(403).json({ error: 'Confirm your WhatsApp number first: we send you a code.' });
+    }
+    const d = drivers.register(b);
     res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
   } catch (e) { res.status(422).json({ error: e.message }); }
 });
 
+const pinFails = new Map(); // phone -> [timestamps]
 app.post('/api/drivers/login', (req, res) => {
+  const phone = drivers.normPhone((req.body || {}).phone) || 'x';
+  const t = Date.now();
+  const recent = (pinFails.get(phone) || []).filter((x) => t - x < 15 * 60000);
+  if (recent.length >= 5) return res.status(429).json({ error: 'Too many wrong PINs. Log in with a WhatsApp code instead.' });
   try {
     const d = drivers.login((req.body || {}).phone, (req.body || {}).pin);
+    pinFails.delete(phone);
     res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
-  } catch (e) { res.status(401).json({ error: e.message }); }
+  } catch (e) { recent.push(t); pinFails.set(phone, recent); res.status(401).json({ error: e.message }); }
 });
 
 /** The driver's own account, including what they owe the platform. */

@@ -43,6 +43,16 @@ Browsers pause GPS when the screen locks, so the driver page requests a screen w
 
 **History and receipts.** `history` shows the last five completed trips (drivers see what they earned). `receipt` shows the full receipt of the latest trip in USD and ZiG.
 
+## Driver registration on WhatsApp
+
+A driver's WhatsApp number is their account. Set `WHATSAPP_NUMBER` (digits, country code first, e.g. `263771234500`) and the site shows a **Register on WhatsApp** button and a QR code on the home and driver pages. Both open `wa.me/<number>?text=driver`, so the driver taps send and the bot creates the account from the number they message from, then walks them through name, car, plate, city, location and KYC. Without `WHATSAPP_NUMBER` the same button opens the built-in simulator with "driver" already sent.
+
+**Website access is proven over WhatsApp.** The driver page asks for a WhatsApp number and sends a 6 digit code to it (`POST /api/drivers/whatsapp/code`, then `/verify`). A registered number is logged straight in. A new number gets a one-use proof that `POST /api/drivers/register` now requires, so nobody can register a number they do not hold. The PIN is optional. Codes last 10 minutes, allow 5 guesses and are rate limited per number and per IP. A registered driver can also type `web` in WhatsApp to get a login code.
+
+Driver API endpoints now always require a token. Before, drivers who signed up on WhatsApp had none and the endpoints let anyone act as them.
+
+**Meta Cloud API note:** free text only reaches numbers that messaged you in the last 24 hours. For website codes to reach anyone, create an approved *authentication* template and set `WA_OTP_TEMPLATE` (and `WA_OTP_TEMPLATE_LANG`). Registering inside WhatsApp does not need this. The template path is untested against live Meta.
+
 ## Driver verification (KYC)
 
 Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:

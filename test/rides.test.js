@@ -274,7 +274,7 @@ h.run('rides — engine', async () => {
     }
   });
 
-  h.test('completion splits the fare 99/1', () => {
+  h.test('completion splits the fare 80/20', () => {
     const d = makeDriver(AVONDALE, 'Payout Guy');
     const r = freshRide(10);
     rides.broadcast(r);
@@ -283,9 +283,9 @@ h.run('rides — engine', async () => {
     rides.transition(r.id, 'started');
     const done = rides.transition(r.id, 'completed');
 
-    h.eq(done.commissionCents, 10, 'commission on $10 should be $0.10');
-    h.eq(done.driverPayoutCents, 990, 'driver should keep $9.90');
-    h.eq(drivers.byId(d.id).earningsCents, 990, 'earnings were not credited');
+    h.eq(done.commissionCents, 200, 'commission on $10 should be $2.00');
+    h.eq(done.driverPayoutCents, 800, 'driver should keep $8.00');
+    h.eq(drivers.byId(d.id).earningsCents, 800, 'earnings were not credited');
   });
 
   h.test('completion updates the GMV counters', () => {
@@ -404,6 +404,6 @@ h.run('rides — engine', async () => {
     h.ok(s.completed > 0, 'expected completed rides from earlier tests');
     h.ok(s.gmvUsd > 0, 'expected non-zero GMV');
     h.ok(s.completionRate >= 0 && s.completionRate <= 100);
-    h.near(s.commissionUsd, s.gmvUsd * 0.01, 0.02);
+    h.near(s.commissionUsd, s.gmvUsd * 0.20, 0.02);
   });
 });

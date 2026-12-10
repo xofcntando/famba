@@ -518,6 +518,7 @@
             <button class="btn btn-ghost btn-block btn-sm" id="drv-gps" type="button">📡 Share my live GPS</button>
             <p class="small muted mt-1" id="drv-gps-note">Uses your phone's real location. Keep this page open and the screen on while driving.</p>
             <label class="small row mt-1" style="gap:8px"><input type="checkbox" id="drv-auto-arrive" checked /> Mark "arrived" automatically at pickup and tell the passenger by voice</label>
+            <label class="small row mt-1" style="gap:8px"><input type="checkbox" id="drv-nav-on" checked /> Spoken turn-by-turn directions</label>
             <div id="drv-loc-out" class="mt-2"></div>
           </div>
         </div>
@@ -544,6 +545,10 @@
         <div class="panel mt-2" id="drv-trip-panel" style="display:none">
           <div class="panel-head"><h3>Current trip</h3><span class="chip" id="drv-trip-chip">—</span></div>
           <div class="panel-body">
+            <div class="nav-card" id="drv-nav" style="display:none" aria-live="polite">
+              <div class="nav-arrow" id="drv-nav-arrow">⬆</div>
+              <div class="nav-body"><b id="drv-nav-text">—</b><span id="drv-nav-dist"></span></div>
+            </div>
             <div class="status-track" id="drv-track"></div>
             <div id="drv-trip-detail"></div>
             <div class="row mt-2" style="gap:8px;flex-wrap:wrap" id="drv-actions"></div>

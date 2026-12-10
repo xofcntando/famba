@@ -9,6 +9,7 @@ h.sandbox('live');
 const L = require('../public/js/live.js');
 const admin = require('../lib/admin');
 const drivers = require('../lib/drivers');
+const routing = require('../lib/routing');
 
 h.run('live — geometry, arrival, throttling, admin', async () => {
   const avondale = { lat: -17.8000, lng: 31.0300 };
@@ -88,6 +89,79 @@ h.run('live — geometry, arrival, throttling, admin', async () => {
     h.ok(L.phrases.passenger.arrived(r).includes('5 5 4 7'));
     h.ok(L.phrases.passenger.completed(r).includes('5 dollars 50 cents'));
     h.ok(L.phrases.driver.atDest(r).includes('Eastgate Mall'));
+  });
+
+
+  h.group('turn-by-turn');
+  const M = 111320;
+  const kx = Math.cos((avondale.lat * Math.PI) / 180);
+  const pt = (n, e) => [avondale.lng + e / (M * kx), avondale.lat + n / M]; // [lng, lat], metres north/east
+  const osrm = {
+    routes: [{
+      distance: 2000, duration: 240,
+      geometry: { coordinates: [pt(0, 0), pt(500, 0), pt(1000, 0), pt(1000, 1000), pt(1000, 2000)] },
+      legs: [{ steps: [
+        { distance: 1000, name: 'Samora Machel Avenue', maneuver: { type: 'depart', location: pt(0, 0) } },
+        { distance: 1000, name: 'Borrowdale Road', maneuver: { type: 'turn', modifier: 'right', location: pt(1000, 0) } },
+        { distance: 0, name: 'Borrowdale Road', maneuver: { type: 'arrive', modifier: 'left', location: pt(1000, 2000) } },
+      ] }],
+    }],
+  };
+  const fixAt = (n, e, extra) => Object.assign({ lat: avondale.lat + n / M, lng: avondale.lng + e / (M * kx), accuracy: 8, speed: 10 }, extra || {});
+
+  h.test('OSRM responses are reduced to what the guide needs', () => {
+    const r = routing.parse(osrm);
+    h.eq(r.steps.length, 3);
+    h.eq(r.steps[1].modifier, 'right');
+    h.eq(r.distanceM, 2000);
+    h.throws(() => routing.parse({ routes: [] }));
+  });
+  h.test('manoeuvres are described in plain speech', () => {
+    h.eq(L.describeStep({ type: 'turn', modifier: 'left', name: 'Josiah Tongogara Avenue' }), 'Turn left onto Josiah Tongogara Avenue');
+    h.eq(L.describeStep({ type: 'turn', modifier: 'slight right', name: '' }), 'Bear right');
+    h.eq(L.describeStep({ type: 'turn', modifier: 'uturn' }), 'Make a U-turn');
+    h.eq(L.describeStep({ type: 'roundabout', exit: 2, name: 'Enterprise Road' }), 'At the roundabout, take the second exit onto Enterprise Road');
+    h.eq(L.describeStep({ type: 'turn', modifier: 'straight' }), null);
+    h.eq(L.describeStep({ type: 'arrive' }), null);
+  });
+  h.test('the driver is warned early, nearer, then told to turn now - each once', () => {
+    const nav = L.createNav(routing.parse(osrm));
+    const said = [];
+    for (const n of [0, 100, 300, 560, 700, 800, 900, 950, 975, 985, 990, 995]) {
+      const u = nav.update(fixAt(n, 0));
+      for (const e of u.events) said.push(e.text);
+    }
+    h.eq(said[0].startsWith('Directions started'), true);
+    h.ok(said.some((t) => /^In [23]\d\d metres, turn right onto Borrowdale Road/.test(t)), said.join(' | '));
+    h.ok(said.some((t) => /^In \d+ metres, turn right/.test(t)));
+    h.eq(said[said.length - 1], 'Turn right onto Borrowdale Road now');
+    h.eq(said.filter((t) => /now$/.test(t)).length, 1);
+  });
+  h.test('the next-turn card shows distance and arrow', () => {
+    const nav = L.createNav(routing.parse(osrm));
+    const u = nav.update(fixAt(600, 0));
+    h.eq(u.next.arrow, '➡');
+    h.near(u.next.metres, 400, 15);
+  });
+  h.test('passing the turn moves on to the next instruction, never repeating it', () => {
+    const nav = L.createNav(routing.parse(osrm));
+    nav.update(fixAt(990, 0));
+    const u = nav.update(fixAt(1000, 300));
+    h.ok(!u.next, 'only the arrival remains');
+    h.eq(u.events.length, 0);
+  });
+  h.test('two fixes off the road mean off-route; one does not', () => {
+    const nav = L.createNav(routing.parse(osrm));
+    nav.update(fixAt(100, 0));
+    h.ok(!nav.update(fixAt(300, 200)).off);
+    h.ok(nav.update(fixAt(320, 220)).off);
+    h.ok(!nav.update(fixAt(340, 0)).off, 'back on the road');
+  });
+  h.test('a poor GPS fix does not cause a false off-route', () => {
+    const nav = L.createNav(routing.parse(osrm));
+    nav.update(fixAt(100, 0, { accuracy: 90 }));
+    h.ok(!nav.update(fixAt(120, 70, { accuracy: 90 })).off);
+    h.ok(!nav.update(fixAt(140, 70, { accuracy: 90 })).off);
   });
 
   h.group('admin login');

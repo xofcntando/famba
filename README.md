@@ -116,29 +116,31 @@ The economics are deliberately boring and visible to both sides.
 | Per minute | $0.08 |
 | Minimum fare | $2.00 |
 | Long-trip discount | 10% beyond 15 km |
-| Platform fee | 20% per completed trip |
-| Driver keeps | 80% |
+| Driver subscription | $5.00 per 30 days, flat (first 7 days free) |
+| Commission | none: the driver keeps 100% of every fare |
 | ZiG reference rate | 26.5 per USD (configurable) |
 
 The quote engine models Harare traffic by hour rather than pretending every kilometre takes the same time: 19 km/h in the morning peak, 17 km/h in the evening peak, 26 km/h midday, 34 km/h after dark. Surge follows the same clock — ×1.2 at peak, ×1.4 late at night, ×1.3 in rain — and is always shown as a line item rather than folded invisibly into the total.
 
-A $10 fare splits into a $2.00 platform fee and $8.00 to the driver, computed in integer cents so repeated arithmetic never drifts. The driver sees the split on the completion message, every time:
+A $10 fare pays the driver $10.00. Famba earns from a flat **$5 per month** driver subscription instead of a cut of each trip, computed in integer cents. The completion message shows it every time:
 
 ```
 🎉 Trip complete!
 Fare: $10.00
-Commission (20%): -$2.00
-You earned: $8.00
-Today's total: $8.00
+Commission: none - you keep the whole fare
+You earned: $10.00
+Today's total: $10.00
 ```
 
 ---
 
-## Real drivers, InnBucks and the 20% fee
+## Real drivers, InnBucks and the $5 monthly subscription
 
 There is no demo fleet. A driver exists only because a real person registered on the **Driver** tab (or through WhatsApp): full name, WhatsApp number, their own InnBucks number, car, plate, **city** (Harare, Gweru, Bulawayo, Mutare and so on), where they are right now (typed suburb or the GPS button) and a 4-digit PIN. Existing databases have any old seeded demo drivers removed on first boot.
 
-Passengers can pay by InnBucks, cash or EcoCash. Famba takes **20% of every completed trip**. The fee is added to what the driver owes, and the driver pays it by InnBucks to the platform number (`INNBUCKS_NUMBER`, currently 0771629199) and submits the InnBucks reference on the Driver tab. You then open **Dispatch → Fees by InnBucks**, enter `ADMIN_KEY`, check your InnBucks wallet and press Confirm. A driver who owes `$10.00` or more cannot go online until they pay.
+Passengers can pay by InnBucks, cash or EcoCash. Famba takes **no commission**. Every driver pays a flat **$5.00 per 30 days** by InnBucks to the platform number (`INNBUCKS_NUMBER`, currently 0771629199) and submits the InnBucks reference on the Driver tab. New drivers get a **7-day free trial**. You then open **Dispatch → Subscriptions by InnBucks**, enter `ADMIN_KEY`, check your InnBucks wallet and press Confirm. Each confirmed $5 adds 30 days on top of any time left (so paying early wastes nothing; $10 buys two months). When the time runs out the driver goes offline and cannot go online until they pay. Drivers are reminded on the trip-complete message in their last 3 days.
+
+The price, period and trial are settings: `subscriptionCents` (500), `subscriptionDays` (30) and `trialDays` (7). Setting `commissionPct` above 0 re-enables the old per-trip fee ledger, but it is 0 by default. Existing databases are migrated on first boot: every current driver gets a fresh 7-day trial so nobody is locked out on deploy.
 
 Payments are confirmed by hand. There is no InnBucks API call, so nothing is marked paid until you confirm it.
 
@@ -252,7 +254,7 @@ npm test
 |---|---|---|
 | `test/geo.test.js` | 31 | Gazetteer integrity, haversine vs road distance, traffic speeds, fare model, ZiG, resolution ladder, city scoping, map payload |
 | `test/nlp.test.js` | 39 | Intent classification, English/Shona/Ndebele route extraction, fare parsing including ZiG, phone normalisation, malformed input |
-| `test/rides.test.js` | 34 | Creation, broadcast, bidding, choosing, lifecycle, cancellation, expiry, the 80/20 split |
+| `test/rides.test.js` | 34 | Creation, broadcast, bidding, choosing, lifecycle, cancellation, expiry, the zero-commission payout |
 | `test/conversation.test.js` | 53 | The whole WhatsApp state machine, end to end, through `conversation.handle()` |
 
 Each file runs in its own throwaway data directory (`test/harness.js` sets `DATA_DIR` before any library is required), so a test run never touches the demo database.

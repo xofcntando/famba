@@ -226,64 +226,116 @@ app.get('/api/rides/:id', (req, res) => {
   res.json(rides.view(r));
 });
 
+/* A tiny in-memory throttle: every booking pings real drivers on WhatsApp, so
+ * one address must not be able to spam them. */
+const bookingLog = new Map();
+function bookingThrottled(ip) {
+  const t = Date.now();
+  const recent = (bookingLog.get(ip) || []).filter((x) => t - x < 15 * 60 * 1000);
+  if (recent.length >= 6) { bookingLog.set(ip, recent); return true; }
+  recent.push(t);
+  bookingLog.set(ip, recent);
+  return false;
+}
+
+/** Passenger booking from the website. No WhatsApp account needed. */
 app.post('/api/rides', async (req, res) => {
   try {
     const b = req.body || {};
+    if (bookingThrottled(req.ip)) return res.status(429).json({ error: 'Too many requests. Please wait a few minutes and try again.' });
+
+    const name = String(b.passengerName || '').trim().slice(0, 40);
+    if (name.length < 2) return res.status(422).json({ error: 'Enter your name', field: 'name' });
+    const phone = drivers.normPhone(b.passengerPhone);
+    if (!phone) return res.status(422).json({ error: 'Enter a valid Zimbabwe mobile number, e.g. 0771234567', field: 'phone' });
+    const open = rides.activeForContact(phone);
+    if (open) return res.status(409).json({ error: 'You already have a ride in progress', rideId: open.id });
+
     const city = (b.city || 'harare').toLowerCase();
-    const a = b.pickup && b.pickup.lat != null ? { ok: true, place: b.pickup } : geo.resolve(b.from || b.pickup || '', { city });
-    const z = b.dropoff && b.dropoff.lat != null ? { ok: true, place: b.dropoff } : geo.resolve(b.to || b.dropoff || '', { city });
+    const a = b.pickup && b.pickup.lat != null
+      ? { ok: true, place: { name: String(b.pickup.name || 'My location').slice(0, 60), lat: Number(b.pickup.lat), lng: Number(b.pickup.lng), city } }
+      : geo.resolve(b.from || '', { city });
+    const z = geo.resolve(b.to || '', { city });
     if (!a.ok) return res.status(422).json({ error: 'Pickup not understood', field: 'from', candidates: a.candidates || [] });
     if (!z.ok) return res.status(422).json({ error: 'Drop-off not understood', field: 'to', candidates: z.candidates || [] });
+    if (!isFinite(a.place.lat) || !isFinite(a.place.lng)) return res.status(422).json({ error: 'Pickup location is not valid', field: 'from' });
 
     const ride = rides.create({
+      channel: 'web',
       pickup: a.place,
       dropoff: z.place,
-      passengerPhone: b.passengerPhone || null,
-      passengerName: b.passengerName || 'Passenger',
+      contactPhone: phone,
+      passengerName: name,
       fareUsd: b.fareUsd,
-      payment: b.payment || 'cash',
-      note: b.note || '',
+      payment: ['cash', 'zig', 'innbucks', 'ecocash'].includes(b.payment) ? b.payment : 'cash',
+      note: String(b.note || '').slice(0, 140),
     });
 
     const offers = rides.broadcast(ride);
     for (const o of offers) await conversation.notifyDriverOffer(o, ride);
 
-    res.status(201).json({ ride: rides.view(ride), offersSent: offers.length });
+    // The token is shown once, here. Only this browser can choose, cancel or rate the ride.
+    res.status(201).json({ ride: rides.view(ride), offersSent: offers.length, passengerToken: ride.passengerToken });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
 });
+
+/** Passenger-only actions need the secret token issued when the ride was booked. */
+function passengerRide(fn) {
+  return rideAction(async (r, b, req) => {
+    if (!rides.passengerAuthorized(r, req.get('x-passenger-token') || b.passengerToken)) {
+      const e = new Error('This ride belongs to another browser. Book a new ride.');
+      e.status = 403;
+      throw e;
+    }
+    return fn(r, b, req);
+  });
+}
 
 function rideAction(fn) {
   return async (req, res) => {
     const r = rides.byId(req.params.id);
     if (!r) return res.status(404).json({ error: 'Ride not found' });
     try {
-      const out = await fn(r, req.body || {});
+      const out = await fn(r, req.body || {}, req);
       res.json({ ok: true, ride: rides.view(out || rides.byId(r.id)) });
     } catch (e) {
-      res.status(400).json({ error: e.message });
+      res.status(e.status || 400).json({ error: e.message });
     }
   };
 }
 
-app.post('/api/rides/:id/accept', rideAction(async (r, b) => {
+/** Driver-side ride actions need that driver's own login token (or the admin key). */
+function driverActs(r, driver, req) {
+  if (process.env.ADMIN_KEY && req.get('x-admin-key') === process.env.ADMIN_KEY) return;
+  const tok = req.get('x-driver-token');
+  if (!driver || !driver.token || !tok || driver.token !== tok) {
+    const e = new Error('Please log in again as the driver');
+    e.status = 401;
+    throw e;
+  }
+}
+
+app.post('/api/rides/:id/accept', rideAction(async (r, b, req) => {
   const d = drivers.byId(b.driverId);
   if (!d) throw new Error('Driver not found');
+  driverActs(r, d, req);
   const out = rides.acceptOffer(r.id, d.id);
   await conversation.notifyPassengerOffers(out.ride);
   return out.ride;
 }));
 
-app.post('/api/rides/:id/counter', rideAction(async (r, b) => {
+app.post('/api/rides/:id/counter', rideAction(async (r, b, req) => {
   const d = drivers.byId(b.driverId);
   if (!d) throw new Error('Driver not found');
+  driverActs(r, d, req);
   rides.counterOffer(r.id, d.id, Number(b.priceUsd));
   await conversation.notifyPassengerOffers(rides.byId(r.id));
   return rides.byId(r.id);
 }));
 
-app.post('/api/rides/:id/choose', rideAction(async (r, b) => {
+app.post('/api/rides/:id/choose', passengerRide(async (r, b) => {
   const offer = rides.chooseOffer(r.id, b.offerId);
   const d = drivers.byId(offer.driverId);
   await conversation.notifyPassengerAccepted(rides.byId(r.id), d);
@@ -291,26 +343,41 @@ app.post('/api/rides/:id/choose', rideAction(async (r, b) => {
   return rides.byId(r.id);
 }));
 
-app.post('/api/rides/:id/cancel', rideAction(async (r, b) => {
-  rides.cancel(r.id, b.by || 'passenger', b.reason || 'via console');
+app.post('/api/rides/:id/cancel', rideAction(async (r, b, req) => {
+  const isAdmin = !!process.env.ADMIN_KEY && req.get('x-admin-key') === process.env.ADMIN_KEY;
+  if (!isAdmin && !rides.passengerAuthorized(r, req.get('x-passenger-token') || b.passengerToken)) {
+    const e = new Error('Only the passenger who booked this ride can cancel it here');
+    e.status = 403;
+    throw e;
+  }
+  rides.cancel(r.id, isAdmin ? 'dispatch' : 'passenger', b.reason || 'via website');
   if (r.passengerPhone) await conversation.say(r.passengerPhone, '\u274c This ride was cancelled.');
   if (r.driverPhone) await conversation.say(r.driverPhone, '\u274c This ride was cancelled.');
   return rides.byId(r.id);
 }));
 
-app.post('/api/rides/:id/arrive', rideAction(async (r) => {
+app.post('/api/rides/:id/rate', passengerRide(async (r, b) => {
+  const out = rides.rateDriver(r.id, b.stars);
+  if (r.driverPhone) await conversation.say(r.driverPhone, `\u2b50 The passenger rated you *${out.ride.passengerRating}/5*. Your average is now *${out.average}\u2605*.`);
+  return out.ride;
+}));
+
+app.post('/api/rides/:id/arrive', rideAction(async (r, b, req) => {
+  driverActs(r, drivers.byId(r.driverId), req);
   rides.transition(r.id, 'arrived', 'Driver at pickup');
   if (r.passengerPhone) await conversation.say(r.passengerPhone, `\ud83d\ude97 Your driver has arrived at *${r.pickup.name}*. Code *${r.code}*.`);
   return rides.byId(r.id);
 }));
 
-app.post('/api/rides/:id/start', rideAction(async (r) => {
+app.post('/api/rides/:id/start', rideAction(async (r, b, req) => {
+  driverActs(r, drivers.byId(r.driverId), req);
   rides.transition(r.id, 'started', 'Trip started');
   if (r.passengerPhone) await conversation.say(r.passengerPhone, '\u25b6\ufe0f Trip started. Enjoy the ride.');
   return rides.byId(r.id);
 }));
 
-app.post('/api/rides/:id/complete', rideAction(async (r) => {
+app.post('/api/rides/:id/complete', rideAction(async (r, b, req) => {
+  driverActs(r, drivers.byId(r.driverId), req);
   rides.transition(r.id, 'completed', 'Trip completed');
   if (r.passengerPhone) {
     await conversation.say(r.passengerPhone,

@@ -399,6 +399,56 @@ h.run('rides — engine', async () => {
     h.ok(!('passengerPhone' in v) || typeof v.passengerPhone === 'string');
   });
 
+  h.group('web bookings (no WhatsApp)');
+  const webRide = (extra) => rides.create(Object.assign({
+    channel: 'web', contactPhone: '+263772223344', passengerName: 'Rudo',
+    pickup: AVONDALE, dropoff: EASTGATE, fareUsd: 5, hour: 12,
+  }, extra || {}));
+  h.test('a web ride gets a private key, a secret token and keeps the real phone aside', () => {
+    const r = webRide();
+    h.eq(r.channel, 'web');
+    h.ok(r.passengerPhone.startsWith('web:'), 'WhatsApp layer must never send to this');
+    h.eq(r.contactPhone, '+263772223344');
+    h.ok(r.passengerToken && r.passengerToken.length >= 24);
+    rides.cancel(r.id, 'passenger');
+  });
+  h.test('only the booking browser token is accepted', () => {
+    const r = webRide({ contactPhone: '+263772223355' });
+    h.ok(rides.passengerAuthorized(r, r.passengerToken));
+    h.ok(!rides.passengerAuthorized(r, 'wrong'));
+    h.ok(!rides.passengerAuthorized(r, ''));
+    h.ok(!rides.passengerAuthorized(r, undefined));
+    rides.cancel(r.id, 'passenger');
+  });
+  h.test('the public view never exposes the phone number or the token', () => {
+    const r = webRide({ contactPhone: '+263772223366' });
+    const v = rides.view(r);
+    h.ok(!('passengerPhone' in v));
+    h.ok(!('passengerToken' in v));
+    h.ok(!JSON.stringify(v).includes('2223366'), 'phone leaked: ' + JSON.stringify(v));
+    h.ok(v.passengerContact.includes('***'));
+    rides.cancel(r.id, 'passenger');
+  });
+  h.test('one open ride per phone number', () => {
+    const r = webRide({ contactPhone: '+263772223377' });
+    h.eq(rides.activeForContact('+263772223377').id, r.id);
+    rides.cancel(r.id, 'passenger');
+    h.eq(rides.activeForContact('+263772223377'), null);
+  });
+  h.test('a completed trip can be rated once, 1 to 5 stars', () => {
+    const d = makeDriver(AVONDALE, 'Rated Guy');
+    const r = webRide({ contactPhone: '+263772223388' });
+    h.throws(() => rides.rateDriver(r.id, 5), 'cannot rate before the trip is done');
+    rides.broadcast(r);
+    rides.chooseOffer(r.id, rides.acceptOffer(r.id, d.id).offer.id);
+    rides.transition(r.id, 'started');
+    rides.transition(r.id, 'completed');
+    h.throws(() => rides.rateDriver(r.id, 9));
+    const out = rides.rateDriver(r.id, 4);
+    h.eq(out.ride.passengerRating, 4);
+    h.throws(() => rides.rateDriver(r.id, 5), 'second rating refused');
+  });
+
   h.test('stats add up across the whole run', () => {
     const s = rides.stats();
     h.ok(s.total > 0);

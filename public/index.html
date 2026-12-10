@@ -348,7 +348,7 @@
     <div class="row between wrap mb-2" style="gap:16px">
       <div>
         <h2 style="font-size:clamp(26px,3.2vw,38px)">Request a ride</h2>
-        <p class="muted small mt-1">Name your fare. Nearby drivers accept or counter. Pay by InnBucks or cash at the end.</p>
+        <p class="muted small mt-1">Name your fare. Nearby drivers accept or counter. No WhatsApp and no app needed - book right here. Pay by InnBucks, EcoCash or cash at the end.</p>
       </div>
       <span class="chip"><span class="dot"></span><span id="pax-conn">connecting…</span></span>
     </div>
@@ -364,8 +364,18 @@
               <select class="select" id="pax-city"></select>
             </div>
             <div class="field">
+              <label for="pax-name">Your name</label>
+              <input class="input" id="pax-name" autocomplete="name" maxlength="40" placeholder="Tendai" />
+            </div>
+            <div class="field">
+              <label for="pax-phone">Your phone number</label>
+              <input class="input" id="pax-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0771234567" />
+              <p class="small muted mt-1">Only your driver sees this, once they are matched with you.</p>
+            </div>
+            <div class="field">
               <label for="pax-from">Pickup</label>
-              <input class="input" id="pax-from" placeholder="Avondale, or send a pin" value="Avondale" />
+              <div class="input-group"><input class="input" id="pax-from" placeholder="Avondale, or use your location" value="Avondale" /><button class="btn btn-ghost btn-sm" id="pax-gps" type="button">📍 GPS</button></div>
+              <p class="small muted mt-1" id="pax-gps-note"></p>
             </div>
             <div class="field">
               <label for="pax-to">Drop-off</label>

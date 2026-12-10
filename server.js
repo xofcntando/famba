@@ -26,6 +26,8 @@ const wa = require('./lib/whatsapp');
 const conversation = require('./lib/conversation');
 const admin = require('./lib/admin');
 const routing = require('./lib/routing');
+const features = require('./lib/features');
+const kyc = require('./lib/kyc');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -175,6 +177,7 @@ app.post('/api/admin/payments/:id/reject', adminAuth, (req, res) => {
 app.delete('/api/admin/drivers/:id', adminAuth, (req, res) => {
   const i = drivers.all().findIndex((d) => d.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'Driver not found' });
+  kyc.purge(drivers.all()[i]);
   drivers.all().splice(i, 1);
   db.save();
   res.json({ ok: true });
@@ -289,6 +292,101 @@ app.get('/api/rides/:id', (req, res) => {
   const r = rides.byId(req.params.id);
   if (!r) return res.status(404).json({ error: 'Ride not found' });
   res.json(rides.view(r));
+});
+
+/* ------------------------------------------------------- driver KYC (web) */
+
+/* KYC documents are sensitive. WhatsApp-only drivers have no web token, and the
+ * generic driverAuth lets those through, so KYC requires a real token. */
+function driverTokenAuth(req, res, next) {
+  const d = drivers.byId(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Driver not found' });
+  const t = String(req.get('x-driver-token') || '');
+  if (!d.token || t.length !== d.token.length || !require('crypto').timingSafeEqual(Buffer.from(t), Buffer.from(d.token))) {
+    return res.status(401).json({ error: 'Please log in again' });
+  }
+  req.driver = d;
+  next();
+}
+
+function kycSelf(d) {
+  const sum = kyc.publicSummary(d);
+  const id = (d.kyc && d.kyc.idNumber) || '';
+  sum.idNumberMasked = id ? '***' + id.slice(-5) : '';
+  sum.docsInfo = kyc.DOCS.map((x) => ({ kind: x.kind, label: x.label, done: sum.docs.includes(x.kind) }));
+  sum.message = ['pending', 'rejected', 'incomplete'].includes(sum.status) ? kyc.blockMessage(d) : '';
+  return sum;
+}
+
+app.get('/api/drivers/:id/kyc', driverTokenAuth, (req, res) => res.json(kycSelf(req.driver)));
+
+app.post('/api/drivers/:id/kyc/idnumber', driverTokenAuth, (req, res) => {
+  const d = req.driver;
+  if (kyc.status(d) === 'approved' || kyc.status(d) === 'pending') return res.status(409).json({ error: 'Your documents are already submitted' });
+  try {
+    if (!d.kycStatus || d.kycStatus === 'legacy' || d.kycStatus === 'rejected') kyc.begin(d);
+    kyc.setIdNumber(d, (req.body || {}).idNumber);
+    res.json(kycSelf(d));
+  } catch (e) { res.status(422).json({ error: e.message }); }
+});
+
+app.post('/api/drivers/:id/kyc/submit', driverTokenAuth, (req, res) => {
+  const d = req.driver;
+  if (kyc.status(d) === 'approved' || kyc.status(d) === 'pending') return res.status(409).json({ error: 'Your documents are already submitted' });
+  try { kyc.submit(d); res.json(kycSelf(d)); } catch (e) { res.status(422).json({ error: e.message }); }
+});
+
+/* The image itself is the request body (Content-Type image/jpeg|png|webp). */
+app.post('/api/drivers/:id/kyc/:kind', driverTokenAuth,
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '8mb' }), (req, res) => {
+    const d = req.driver;
+    if (kyc.status(d) === 'approved' || kyc.status(d) === 'pending') return res.status(409).json({ error: 'Your documents are already submitted' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(415).json({ error: 'Send the photo as a JPEG, PNG or WebP image' });
+    try {
+      if (!d.kycStatus || d.kycStatus === 'legacy' || d.kycStatus === 'rejected') kyc.begin(d);
+      kyc.saveImage(d, req.params.kind, req.body);
+      res.json(kycSelf(d));
+    } catch (e) { res.status(422).json({ error: e.message }); }
+  });
+
+/* Admin review queue. Images are streamed only to a logged-in admin. */
+app.get('/api/admin/kyc', adminAuth, (req, res) => {
+  res.json({ drivers: kyc.queue(String(req.query.status || 'pending')) });
+});
+app.get('/api/admin/kyc/:id/:kind', adminAuth, (req, res) => {
+  const d = drivers.byId(req.params.id);
+  const img = d && kyc.KINDS.includes(req.params.kind) ? kyc.readImage(d, req.params.kind) : null;
+  if (!img) return res.status(404).json({ error: 'Document not found' });
+  res.set({ 'Content-Type': img.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.send(img.buf);
+});
+app.post('/api/admin/kyc/:id/approve', adminAuth, (req, res) => {
+  try { res.json({ ok: true, driver: kyc.adminView(kyc.approve(drivers.byId(req.params.id), 'admin')) }); } catch (e) { res.status(422).json({ error: e.message }); }
+});
+app.post('/api/admin/kyc/:id/reject', adminAuth, (req, res) => {
+  const b = req.body || {};
+  if (!String(b.reason || '').trim()) return res.status(422).json({ error: 'Say why, so the driver knows what to fix' });
+  try { res.json({ ok: true, driver: kyc.adminView(kyc.reject(drivers.byId(req.params.id), b.reason, b.redo, 'admin')) }); } catch (e) { res.status(422).json({ error: e.message }); }
+});
+
+/* Shared trip: what a family member sees. No phone numbers, no earnings. */
+app.get('/api/track/:token', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  const v = features.trackView(req.params.token);
+  if (!v) return res.status(404).json({ error: 'This trip link has expired or does not exist.' });
+  res.json(v);
+});
+app.get('/t/:token', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
+  res.sendFile(path.join(__dirname, 'public', 'track.html'));
+});
+
+/* Admin: SOS alerts raised from WhatsApp. */
+app.get('/api/admin/sos', adminAuth, (req, res) => {
+  res.json({ alerts: features.sosAll().slice().reverse().slice(0, 100) });
+});
+app.post('/api/admin/sos/:id/resolve', adminAuth, (req, res) => {
+  try { res.json({ ok: true, alert: features.resolveSos(req.params.id) }); } catch (e) { res.status(404).json({ error: e.message }); }
 });
 
 /* A tiny in-memory throttle: every booking pings real drivers on WhatsApp, so
@@ -542,6 +640,11 @@ app.post('/api/sim/message', async (req, res) => {
       : null,
     at: Date.now(),
   };
+  /* Photos for the KYC flow, simulator only (real providers send media ids). */
+  if (b.type === 'image' && typeof b.imageBase64 === 'string' && wa.providerName() === 'famba') {
+    msg.type = 'image';
+    msg.media = { provider: 'sim', base64: b.imageBase64.replace(/^data:[^,]*,/, '') };
+  }
 
   try {
     const replies = await conversation.handle(msg);

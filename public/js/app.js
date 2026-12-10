@@ -1149,7 +1149,7 @@
     if (af) af.addEventListener('submit', adminLogin);
     if ($('#admin-logout')) $('#admin-logout').addEventListener('click', adminLogout);
     paintAdmin();
-    if (adminTok()) loadAdminPayments();
+    if (adminTok()) { loadAdminPayments(); loadAdminKyc(); }
   }
 
   async function ensureDriverMap(d) {
@@ -1186,6 +1186,8 @@
       const me = await apiGet('/api/drivers/' + d.id + '/me');
       const sb = me.subscription;
       $('#drv-sub-status').textContent = sb.active ? sb.daysLeft + ' day' + (sb.daysLeft === 1 ? '' : 's') + ' left' : 'Expired — pay to go online';
+      bindKyc();
+      paintKyc();
       $('#drv-pay-list').innerHTML = me.payments.map((p) =>
         '<div>' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) + '</div>').join('');
     } catch (ex) {
@@ -1214,6 +1216,7 @@
       $('#admin-pass').value = '';
       paintAdmin();
       loadAdminPayments();
+      loadAdminKyc();
     } catch (ex) { toast(ex.message, 'err'); }
   }
 
@@ -1243,6 +1246,121 @@
       if (/log in|disabled/i.test(ex.message)) { sessionStorage.removeItem('famba_admin_token'); paintAdmin(); }
       toast(ex.message, 'err');
     }
+  }
+
+
+  /* ------------------------------------------------ driver verification (KYC) */
+
+  const kycHdr = () => ({ 'x-driver-token': tok() });
+
+  /* Phone photos are 3-8 MB. Shrink to 1600px JPEG in the browser first. */
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not read that photo'))), 'image/jpeg', 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that photo')); };
+      img.src = url;
+    });
+  }
+
+  async function kycUpload(kind, file) {
+    const blob = await shrinkImage(file);
+    const r = await fetch('/api/drivers/' + S.drv.id + '/kyc/' + kind, {
+      method: 'POST', headers: Object.assign({ 'Content-Type': 'image/jpeg' }, kycHdr()), body: blob,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Upload failed');
+    return d;
+  }
+
+  const KYC_LABEL = { incomplete: 'Not finished', pending: 'In review', approved: 'Verified', rejected: 'Not accepted', legacy: 'Add documents' };
+
+  async function paintKyc() {
+    const box = $('#drv-kyc');
+    if (!box || !S.drv.id) return;
+    let k;
+    try { k = await apiGet('/api/drivers/' + S.drv.id + '/kyc'); } catch (ex) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    $('#drv-kyc-status').textContent = KYC_LABEL[k.status] || k.status;
+    $('#drv-kyc-msg').textContent = k.message || (k.status === 'approved' ? 'Your documents were approved.' : '');
+    const form = $('#drv-kyc-form');
+    const open = k.status === 'incomplete' || k.status === 'rejected' || k.status === 'legacy';
+    form.style.display = open ? '' : 'none';
+    if (!open) return;
+    $('#kyc-id').placeholder = k.idNumberMasked ? 'Saved (' + k.idNumberMasked + '). Type to replace' : 'ID no. e.g. 63-123456-K-42';
+    $('#kyc-docs').innerHTML = k.docsInfo.map((x) =>
+      '<div class="row between mt-1"><span class="small">' + (x.done ? '\u2705 ' : '\u2b1c ') + esc(x.label) + '</span>' +
+      '<label class="btn btn-ghost btn-sm" style="margin:0">' + (x.done ? 'Replace' : 'Take / choose photo') +
+      '<input type="file" accept="image/*" ' + (x.kind === 'selfie' ? 'capture="user"' : '') + ' data-kyc-kind="' + x.kind + '" style="display:none" /></label></div>').join('');
+    $$('[data-kyc-kind]', form).forEach((inp) => inp.addEventListener('change', async () => {
+      if (!inp.files[0]) return;
+      try { await kycUpload(inp.dataset.kycKind, inp.files[0]); toast('Photo saved'); } catch (ex) { toast(ex.message, 'err'); }
+      paintKyc();
+    }));
+    $('#kyc-submit').disabled = !(k.hasIdNumber && !k.missing.length);
+  }
+
+  function bindKyc() {
+    const save = $('#kyc-id-save'), sub = $('#kyc-submit');
+    if (!save || save.dataset.bound) return;
+    save.dataset.bound = '1';
+    save.addEventListener('click', async () => {
+      try {
+        await apiPost('/api/drivers/' + S.drv.id + '/kyc/idnumber', { idNumber: $('#kyc-id').value });
+        $('#kyc-id').value = '';
+        toast('ID number saved');
+      } catch (ex) { toast(ex.message, 'err'); }
+      paintKyc();
+    });
+    sub.addEventListener('click', async () => {
+      try { await apiPost('/api/drivers/' + S.drv.id + '/kyc/submit', {}); toast('Submitted. We will review it soon.'); } catch (ex) { toast(ex.message, 'err'); }
+      paintKyc();
+    });
+  }
+
+  async function adminKycView(id, kind) {
+    const w = window.open('', '_blank');
+    try {
+      const r = await fetch('/api/admin/kyc/' + id + '/' + kind, { headers: adminHdr() });
+      if (!r.ok) throw new Error('Document not found');
+      const url = URL.createObjectURL(await r.blob());
+      if (w) w.location = url;
+    } catch (ex) { if (w) w.close(); toast(ex.message, 'err'); }
+  }
+
+  async function loadAdminKyc() {
+    const box = $('#admin-kyc-list');
+    if (!box) return;
+    try {
+      const r = await apiGet('/api/admin/kyc?status=pending', adminHdr());
+      $('#admin-kyc-sub').textContent = r.drivers.length + ' waiting';
+      if (!r.drivers.length) { box.innerHTML = '<div class="muted">No applications waiting.</div>'; return; }
+      box.innerHTML = r.drivers.map((d) =>
+        '<div class="mt-1" style="border-top:1px solid var(--ink-500);padding-top:8px"><b>' + esc(d.name) + '</b> \u00b7 ' + esc(d.phone) + '<br>' +
+        esc(d.vehicle) + ' \u00b7 ' + esc(d.plate) + ' \u00b7 ID <b>' + esc(d.idNumber) + '</b><br>' +
+        d.docs.map((k) => '<button class="btn btn-ghost btn-sm" data-kyc-view="' + d.id + ':' + k + '">' + esc(k) + '</button>').join(' ') +
+        '<div class="mt-1"><button class="btn btn-primary btn-sm" data-kyc-ok="' + d.id + '">Approve</button> ' +
+        '<button class="btn btn-ghost btn-sm" data-kyc-no="' + d.id + '">Reject</button></div></div>').join('');
+      $$('[data-kyc-view]', box).forEach((b) => b.addEventListener('click', () => { const [id, k] = b.dataset.kycView.split(':'); adminKycView(id, k); }));
+      $$('[data-kyc-ok]', box).forEach((b) => b.addEventListener('click', async () => {
+        try { await apiPost('/api/admin/kyc/' + b.dataset.kycOk + '/approve', {}, adminHdr()); toast('Driver approved'); } catch (ex) { toast(ex.message, 'err'); }
+        loadAdminKyc();
+      }));
+      $$('[data-kyc-no]', box).forEach((b) => b.addEventListener('click', async () => {
+        const reason = window.prompt('Why is this rejected? The driver will read this on WhatsApp.');
+        if (!reason) return;
+        try { await apiPost('/api/admin/kyc/' + b.dataset.kycNo + '/reject', { reason }, adminHdr()); toast('Driver asked to resubmit'); } catch (ex) { toast(ex.message, 'err'); }
+        loadAdminKyc();
+      }));
+    } catch (ex) { /* not logged in as admin */ }
   }
 
   async function toggleDriverOnline() {

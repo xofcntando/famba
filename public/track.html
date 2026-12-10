@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<meta name="theme-color" content="#070B09" />
+<title>Follow a Famba trip</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  /* Self-contained on purpose: no fonts, no scripts from elsewhere. This page
+   * is opened on a relative's phone, often on a small data bundle. */
+  *{box-sizing:border-box}
+  body{margin:0;background:#070B09;color:#E8F3EE;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:20px}
+  main{width:100%;max-width:440px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:18px}
+  .brand img{width:32px;height:32px}
+  .card{background:#121A17;border:1px solid #22302B;border-radius:16px;padding:18px;margin-bottom:14px}
+  .status{font-size:20px;font-weight:700;margin:0 0 4px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#3b4a44;margin-right:8px}
+  .live .dot{background:#00C46A;box-shadow:0 0 0 0 rgba(0,196,106,.6);animation:p 1.6s infinite}
+  .bad .dot{background:#e5484d}
+  @keyframes p{70%{box-shadow:0 0 0 10px rgba(0,196,106,0)}100%{box-shadow:0 0 0 0 rgba(0,196,106,0)}}
+  .muted{color:#8FA59B;font-size:14px}
+  .row{display:flex;gap:10px;margin:10px 0}
+  .row b{min-width:76px;color:#8FA59B;font-weight:500}
+  a.btn{display:block;text-align:center;background:#00C46A;color:#04120B;text-decoration:none;font-weight:700;border-radius:12px;padding:13px;margin-top:12px}
+  .hide{display:none}
+  .err{color:#ffb4b6}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="/logo.svg" alt="" /> Famba</div>
+
+  <div id="err" class="card hide err"></div>
+
+  <div id="box" class="hide">
+    <div class="card" id="head">
+      <p class="status"><span class="dot"></span><span id="label"></span></p>
+      <div class="muted" id="who"></div>
+    </div>
+    <div class="card">
+      <div class="row"><b>From</b><span id="pickup"></span></div>
+      <div class="row"><b>To</b><span id="dropoff"></span></div>
+      <div class="row"><b>Driver</b><span id="driver"></span></div>
+      <div class="row"><b>Car</b><span id="car"></span></div>
+      <div class="row hide" id="etaRow"><b>ETA</b><span id="eta"></span></div>
+      <div class="row hide" id="locRow"><b>Near</b><span id="near"></span></div>
+      <a class="btn hide" id="map" target="_blank" rel="noopener noreferrer">Open driver position in Maps</a>
+    </div>
+    <p class="muted" id="upd"></p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var token = location.pathname.split('/').pop();
+  var $ = function (id) { return document.getElementById(id); };
+  var timer = null;
+
+  function show(id, on) { $(id).classList.toggle('hide', !on); }
+
+  function render(v) {
+    show('err', false); show('box', true);
+    $('label').textContent = v.label;
+    $('head').className = 'card ' + (v.live ? 'live' : (v.status === 'cancelled' || v.status === 'expired' ? 'bad' : ''));
+    $('who').textContent = v.passenger ? v.passenger + ' is travelling with Famba' : '';
+    $('pickup').textContent = v.pickup;
+    $('dropoff').textContent = v.dropoff;
+    $('driver').textContent = v.driverName || 'Not matched yet';
+    $('car').textContent = [v.vehicle, v.plate].filter(Boolean).join(' · ') || '-';
+    show('etaRow', v.live && v.etaMinutes != null && v.status === 'accepted');
+    $('eta').textContent = v.etaMinutes != null ? 'about ' + v.etaMinutes + ' min to pickup' : '';
+    var l = v.driverLocation;
+    show('locRow', !!l); show('map', !!l);
+    if (l) {
+      $('near').textContent = l.name || 'Location updating';
+      $('map').href = 'https://maps.google.com/?q=' + encodeURIComponent(l.lat + ',' + l.lng);
+    }
+    $('upd').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (v.live ? ' · refreshes automatically' : '');
+    if (!v.live && timer && (v.status === 'completed' || v.status === 'cancelled' || v.status === 'expired')) { clearInterval(timer); timer = null; }
+  }
+
+  function fail(msg) { show('box', false); show('err', true); $('err').textContent = msg; if (timer) { clearInterval(timer); timer = null; } }
+
+  function load() {
+    fetch('/api/track/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { x.ok ? render(x.j) : fail(x.j.error || 'Trip not found.'); })
+      .catch(function () { $('upd').textContent = 'Connection lost. Retrying…'; });
+  }
+
+  load();
+  timer = setInterval(load, 6000);
+})();
+</script>
+</body>
+</html>

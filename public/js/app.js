@@ -86,6 +86,7 @@
     pax: { rideId: null, token: '', quote: null, fare: 5, offerMap: [], busy: false, ride: null, gps: null },
     drv: { id: null, rideId: null, busy: false },
     wa: { phone: '+263771234567', busy: false, greeted: false, seen: [] },
+    live: { tracker: null, drvWatch: null, paxWatch: null, drvFix: null, paxFix: null, atTarget: '', lastSendErr: 0 },
     view: 'home',
   };
 
@@ -99,6 +100,7 @@
     wirePassenger();
     wireDriver();
     wireHome();
+    wireVoice();
 
     try {
       S.cfg = await apiGet('/api/config');
@@ -204,8 +206,22 @@
 
     const bump = () => scheduleRefresh();
     ['ride:created', 'ride:bid', 'ride:counter', 'ride:accepted', 'ride:update',
-      'driver:location', 'driver:online', 'driver:offline', 'wa:out', 'presence:sweep',
+      'driver:online', 'driver:offline', 'wa:out', 'presence:sweep',
       'rides:expired'].forEach((ev) => es.addEventListener(ev, bump));
+
+    /* GPS pings arrive every few seconds. Patch the one driver in place and redraw
+     * the map; a full refresh per ping would hammer the API for every open client. */
+    es.addEventListener('driver:location', (e) => {
+      try {
+        const v = JSON.parse(e.data);
+        const d = S.drivers.find((x) => x.id === v.id);
+        if (!d || !d.available) return scheduleRefresh();
+        Object.assign(d, { location: v.location, locationAt: v.locationAt, locationSource: v.locationSource,
+          heading: v.heading, speedKmh: v.speedKmh, accuracyM: v.accuracyM });
+        paintMaps();
+        liveTick();
+      } catch (err) { scheduleRefresh(); }
+    });
 
     es.addEventListener('wa:out', (e) => {
       try {
@@ -234,6 +250,7 @@
     paintPassenger();
     paintDriver();
     paintMaps();
+    liveTick();
   }
 
   /* ------------------------------------------------------------ home view */
@@ -738,6 +755,184 @@
     return rows.join('');
   }
 
+
+  /* ------------------------------------------- live location + voice alerts */
+
+  const L = FambaLive;
+  const storeMem = {
+    has: (k) => { try { return sessionStorage.getItem('fl:' + k) === '1'; } catch (e) { return false; } },
+    add: (k) => { try { sessionStorage.setItem('fl:' + k, '1'); } catch (e) { /* ignore */ } },
+  };
+  S.live.tracker = L.createTracker(storeMem);
+
+  function sayOnce(key, text, opts) {
+    if (storeMem.has('say:' + key)) return;
+    storeMem.add('say:' + key);
+    L.voice.speak(text, opts);
+  }
+
+  function gpsPref(set) {
+    if (set === undefined) return localStorage.getItem('famba_gps') === '1';
+    localStorage.setItem('famba_gps', set ? '1' : '0');
+    return set;
+  }
+
+  function wireVoice() {
+    const paint = () => $$('[data-voice-toggle]').forEach((b) => { b.textContent = L.voice.enabled() ? '🔊 Voice on' : '🔇 Voice off'; });
+    paint();
+    // Phones only allow sound after a tap, so unlock audio on the very first one.
+    document.addEventListener('pointerdown', () => L.voice.prime(), { once: true });
+    $$('[data-voice-toggle]').forEach((b) => b.addEventListener('click', () => {
+      L.voice.prime();
+      L.voice.set(!L.voice.enabled());
+      paint();
+      if (L.voice.enabled()) {
+        L.voice.speak(L.voice.supported() ? 'Voice alerts are on. I will tell you when you arrive.' : 'Voice is not supported on this browser. You will get sound and vibration alerts.', { interrupt: true });
+      }
+    }));
+  }
+
+  /* --- driver: real GPS --------------------------------------------------- */
+
+  function gpsNote(text, bad) {
+    const n = $('#drv-gps-note');
+    if (n) { n.textContent = text; n.style.color = bad ? 'var(--clay-500)' : ''; }
+  }
+
+  function syncDriverGps(forceStop) {
+    const d = myDriver();
+    const btn = $('#drv-gps');
+    if (!S.live.drvWatch) {
+      S.live.drvWatch = L.createWatcher({
+        onFix: (fix) => {
+          S.live.drvFix = fix;
+          if (S.maps.drv) S.maps.drv.setMe(fix);
+          drvArrivalCheck(fix);
+        },
+        onSend: async (fix) => {
+          const me = myDriver();
+          if (!me) return;
+          try {
+            const body = { lat: fix.lat, lng: fix.lng, live: true, accuracy: fix.accuracy };
+            if (isFinite(fix.heading)) body.heading = fix.heading;
+            if (isFinite(fix.speed)) body.speed = fix.speed;
+            await apiPost('/api/drivers/' + me.id + '/location', body);
+            const hint = $('#drv-hint');
+            if (hint) hint.innerHTML = 'Live GPS · accuracy ±' + Math.round(fix.accuracy || 0) + ' m';
+          } catch (e) {
+            if (Date.now() - S.live.lastSendErr > 30000) { S.live.lastSendErr = Date.now(); toast('Could not send your location: ' + e.message, 'err'); }
+          }
+        },
+        onState: (st) => {
+          const b = $('#drv-gps');
+          if (st === 'live') { if (b) b.textContent = '📡 Live GPS on — tap to stop'; gpsNote('Sharing your real location with nearby passengers. Keep this page open and the screen on.'); }
+          else if (st === 'starting') gpsNote('Waiting for a GPS fix…');
+          else if (st === 'denied') { gpsPref(false); if (b) b.textContent = '📡 Share my live GPS'; gpsNote('Location is blocked. Allow location for this site in your browser settings, or type a place instead.', true); }
+          else if (st === 'unavailable') gpsNote('No GPS signal. Move to open sky, or type a place instead.', true);
+          else if (st === 'stopped') { if (b) b.textContent = '📡 Share my live GPS'; gpsNote("Live GPS is off. Passengers only see the last place you sent."); }
+        },
+      });
+    }
+    const w = S.live.drvWatch;
+    if (forceStop || !gpsPref() || !d) { if (w.running()) { w.stop(); S.live.drvFix = null; if (S.maps.drv) S.maps.drv.setMe(null); } if (btn) btn.textContent = '📡 Share my live GPS'; return; }
+    if (!w.running()) w.start();
+  }
+
+  function drvArrivalCheck(fix) {
+    const d = myDriver();
+    if (!d) return;
+    const ride = S.rides.find((r) => r.driverId === d.id && ['accepted', 'started'].includes(r.status));
+    if (!ride) return;
+    const D = L.phrases.driver;
+    for (const ev of S.live.tracker.check(ride, fix)) {
+      if (ev.stage === 'pickup' && ev.level === 'approaching') L.voice.speak(D.approaching(ride, ev.metres));
+      else if (ev.stage === 'pickup' && ev.level === 'arrived') {
+        if ($('#drv-auto-arrive') && $('#drv-auto-arrive').checked) { L.voice.speak(D.autoArrived(ride), { interrupt: true, urgent: true }); tripAction(ride.id, 'arrive'); }
+        else { S.live.atTarget = ride.id + ':pickup'; L.voice.speak(D.arrived(ride), { interrupt: true, urgent: true }); paintDriver(); }
+      } else if (ev.stage === 'dropoff' && ev.level === 'approaching') L.voice.speak(D.nearDest(ride, ev.metres));
+      else if (ev.stage === 'dropoff' && ev.level === 'arrived') {
+        S.live.atTarget = ride.id + ':dropoff';
+        L.voice.speak(D.atDest(ride), { interrupt: true, urgent: true });
+        paintDriver();
+      }
+    }
+  }
+
+  /* --- passenger: real GPS (kept on the phone, never uploaded) ------------ */
+
+  function syncPaxWatch(on) {
+    if (on && !S.live.paxWatch) {
+      S.live.paxWatch = L.createWatcher({
+        onFix: (fix) => { S.live.paxFix = fix; if (S.maps.pax) S.maps.pax.setMe(fix); },
+        onState: () => {},
+      });
+    }
+    const w = S.live.paxWatch;
+    if (!w) return;
+    if (on && !w.running()) w.start();
+    if (!on && w.running()) { w.stop(true); S.live.paxFix = null; if (S.maps.pax) S.maps.pax.setMe(null); }
+  }
+
+  /* --- one tick: announce what changed, show live distance ----------------- */
+
+  function paxLiveTick() {
+    const ride = currentPaxRide();
+    const live = !!ride && ['accepted', 'arrived', 'started'].includes(ride.status);
+    syncPaxWatch(live);
+    if (!ride) return;
+
+    const P = L.phrases.passenger;
+    const k = ride.id + ':p:';
+    if (ride.status === 'accepted') sayOnce(k + 'accepted', P.matched(ride), { interrupt: true });
+    if (ride.status === 'arrived') sayOnce(k + 'arrived', P.arrived(ride), { interrupt: true, urgent: true });
+    if (ride.status === 'started') sayOnce(k + 'started', P.started(ride));
+    if (ride.status === 'completed') sayOnce(k + 'completed', P.completed(ride), { interrupt: true });
+    if (ride.status === 'cancelled') sayOnce(k + 'cancelled', P.cancelled());
+
+    if (!live) return;
+    const drv = S.drivers.find((x) => x.id === ride.driverId);
+    const fresh = drv && drv.location && Date.now() - (drv.locationAt || 0) < 2 * 60 * 1000;
+    const t = L.targetFor(ride.status === 'arrived' ? Object.assign({}, ride, { status: 'accepted' }) : ride);
+    if (!fresh || !t || !t.point) return;
+
+    const m = L.distM(drv.location, t.point);
+    const eta = $('#pax-map-eta');
+    if (eta && ride.status !== 'arrived') eta.textContent = (t.stage === 'pickup' ? 'Driver ' : 'Destination ') + L.fmtDist(m) + ' · ~' + L.etaMin(m, drv.speedKmh) + ' min';
+
+    if (ride.status === 'arrived') return;
+    if (t.stage === 'pickup') {
+      if (m <= L.APPROACH_M) sayOnce(k + 'pickup:near', P.approaching(ride, m));
+      if (m <= 100) sayOnce(k + 'pickup:at', 'Your driver is right outside.', { interrupt: true, urgent: true });
+    } else {
+      if (m <= L.APPROACH_M) sayOnce(k + 'drop:near', P.nearDest(ride, m));
+      if (m <= 100) sayOnce(k + 'drop:at', P.atDest(ride), { interrupt: true, urgent: true });
+    }
+  }
+
+  function drvLiveTick() {
+    const d = myDriver();
+    if (!d) return;
+    if (d.available && gpsPref() && !(S.live.drvWatch && S.live.drvWatch.running())) syncDriverGps();
+
+    const D = L.phrases.driver;
+    for (const r of S.rides) {
+      if (['requested', 'offered'].includes(r.status)) {
+        const o = (r.offers || []).find((x) => x.driverId === d.id);
+        if (o && o.status === 'sent') sayOnce(r.id + ':d:req', D.request(r), { urgent: true });
+      }
+      if (r.driverId !== d.id) continue;
+      if (r.status === 'accepted') sayOnce(r.id + ':d:accepted', D.accepted(r), { interrupt: true });
+      if (r.status === 'cancelled') {
+        const last = (r.timeline || [])[r.timeline.length - 1];
+        if (last && Date.now() - last.at < 2 * 60 * 1000) sayOnce(r.id + ':d:cancelled', D.cancelled(), { interrupt: true, urgent: true });
+      }
+    }
+  }
+
+  function liveTick() {
+    try { paxLiveTick(); drvLiveTick(); } catch (e) { /* alerts must never break the page */ }
+  }
+
   /* ---------------------------------------------------------- driver view */
 
   function wireDriver() {
@@ -752,8 +947,8 @@
     const loc = $('#drv-loc');
     if (loc) loc.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendDriverLocation(); });
 
-    const pin = $('#drv-pin');
-    if (pin) pin.addEventListener('click', sendDriverPin);
+    const gps = $('#drv-gps');
+    if (gps) gps.addEventListener('click', () => { L.voice.prime(); const on = !(S.live.drvWatch && S.live.drvWatch.running()); gpsPref(on); syncDriverGps(!on); });
 
     const refreshBtn = $('#drv-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', refresh);
@@ -868,9 +1063,11 @@
       } catch (ex) { toast(ex.message, 'err'); }
     });
 
-    const aKey = $('#admin-key');
-    if ($('#admin-load')) $('#admin-load').addEventListener('click', loadAdminPayments);
-    if (aKey) aKey.value = sessionStorage.getItem('famba_admin') || '';
+    const af = $('#admin-login-form');
+    if (af) af.addEventListener('submit', adminLogin);
+    if ($('#admin-logout')) $('#admin-logout').addEventListener('click', adminLogout);
+    paintAdmin();
+    if (adminTok()) loadAdminPayments();
   }
 
   async function ensureDriverMap(d) {
@@ -916,21 +1113,54 @@
     }
   }
 
+  const adminTok = () => sessionStorage.getItem('famba_admin_token') || '';
+  const adminHdr = () => ({ 'x-admin-token': adminTok() });
+
+  function paintAdmin() {
+    const on = !!adminTok();
+    const f = $('#admin-login-form'), s = $('#admin-session');
+    if (f) f.style.display = on ? 'none' : 'block';
+    if (s) s.style.display = on ? 'flex' : 'none';
+    if (!on && $('#admin-pay-list')) $('#admin-pay-list').innerHTML = '';
+  }
+
+  async function adminLogin(e) {
+    e.preventDefault();
+    try {
+      const r = await apiPost('/api/admin/login', { username: $('#admin-user').value.trim(), password: $('#admin-pass').value });
+      sessionStorage.setItem('famba_admin_token', r.token);
+      $('#admin-pass').value = '';
+      paintAdmin();
+      loadAdminPayments();
+    } catch (ex) { toast(ex.message, 'err'); }
+  }
+
+  async function adminLogout() {
+    try { await apiPost('/api/admin/logout', {}, adminHdr()); } catch (ex) { /* already gone */ }
+    sessionStorage.removeItem('famba_admin_token');
+    paintAdmin();
+  }
+
   async function loadAdminPayments() {
-    const key = $('#admin-key').value;
-    sessionStorage.setItem('famba_admin', key);
     const box = $('#admin-pay-list');
     try {
-      const r = await apiGet('/api/admin/payments', { 'x-admin-key': key });
+      const r = await apiGet('/api/admin/payments', adminHdr());
       const owed = r.drivers.filter((d) => !d.subscriptionActive).map((d) =>
         '<div>' + esc(d.name) + ' (' + esc(d.phone) + ') subscription <b>expired</b></div>').join('');
       const pend = r.payments.map((p) =>
-        '<div class="mt-1"><b>' + esc(p.driverName) + '</b> · ' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) +
+        '<div class="mt-1"><b>' + esc(p.driverName) + '</b> \u00b7 ' + esc(p.reference) + ' \u00b7 ' + usd(p.amountCents / 100) + ' \u00b7 ' + esc(p.status) +
         (p.status === 'pending' ? ' <button class="btn btn-primary btn-sm" data-pay-ok="' + p.id + '">Confirm</button> <button class="btn btn-ghost btn-sm" data-pay-no="' + p.id + '">Reject</button>' : '') + '</div>').join('');
       box.innerHTML = (owed || '<div class="muted">All driver subscriptions are active.</div>') + pend;
-      $$('[data-pay-ok]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payOk + '/confirm', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
-      $$('[data-pay-no]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payNo + '/reject', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
-    } catch (ex) { box.textContent = ex.message; }
+      const act = (id, what) => async () => {
+        try { await apiPost('/api/admin/payments/' + id + '/' + what, {}, adminHdr()); } catch (ex) { toast(ex.message, 'err'); }
+        loadAdminPayments();
+      };
+      $$('[data-pay-ok]', box).forEach((b) => b.addEventListener('click', act(b.dataset.payOk, 'confirm')));
+      $$('[data-pay-no]', box).forEach((b) => b.addEventListener('click', act(b.dataset.payNo, 'reject')));
+    } catch (ex) {
+      if (/log in|disabled/i.test(ex.message)) { sessionStorage.removeItem('famba_admin_token'); paintAdmin(); }
+      toast(ex.message, 'err');
+    }
   }
 
   async function toggleDriverOnline() {
@@ -939,6 +1169,9 @@
     try {
       const path = '/api/drivers/' + d.id + (d.available ? '/offline' : '/online');
       await apiPost(path, {});
+      L.voice.prime();
+      if (d.available) { gpsPref(false); syncDriverGps(true); }
+      else { gpsPref(true); syncDriverGps(); }
       toast(d.available ? 'You are offline' : 'You are online — requests will arrive');
       await refresh();
     } catch (e) { toast(e.message, 'err'); }
@@ -960,22 +1193,6 @@
     } catch (e) {
       out.innerHTML = '<p class="small" style="color:var(--clay-500)">' + esc(e.message) + '</p>';
     }
-  }
-
-  async function sendDriverPin() {
-    const d = myDriver();
-    if (!d || !S.mapData) return;
-    // Pick a real place near the driver and send it as a pin, the way WhatsApp would.
-    const places = S.mapData.places.filter((p) => p.name !== 'CBD');
-    const p = places[Math.floor(Math.random() * places.length)];
-    const lat = p.lat + (Math.random() - 0.5) * 0.006;
-    const lng = p.lng + (Math.random() - 0.5) * 0.006;
-    try {
-      await apiPost('/api/drivers/' + d.id + '/location', { lat: lat, lng: lng, name: p.name });
-      toast('Pin sent from ' + p.name);
-      if (S.maps.drv) S.maps.drv.ping(lat, lng, '#FFC53D');
-      await refresh();
-    } catch (e) { toast(e.message, 'err'); }
   }
 
   const paintAuthSoon = debounce(() => paintAuth(), 800);
@@ -1052,9 +1269,15 @@
             { s: 'started', next: 'complete', label: 'Complete trip' },
           ];
           const step = steps.find((x) => x.s === active.status);
-          actions.innerHTML = step
-            ? '<button class="btn btn-primary btn-sm" data-act="' + step.next + '">' + step.label + '</button>'
+          const tgt = L.targetFor(active.status === 'arrived' ? Object.assign({}, active, { status: 'accepted' }) : active);
+          const pulse = S.live.atTarget && S.live.atTarget.indexOf(active.id + ':') === 0 ? ' pulse' : '';
+          const nav = tgt && tgt.point
+            ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' +
+              tgt.point.lat + ',' + tgt.point.lng + '">🧭 Navigate</a> '
             : '';
+          actions.innerHTML = nav + (step
+            ? '<button class="btn btn-primary btn-sm' + pulse + '" data-act="' + step.next + '">' + step.label + '</button>'
+            : '');
           const b = $('[data-act]', actions);
           if (b) b.addEventListener('click', () => tripAction(active.id, b.dataset.act));
         }
@@ -1076,7 +1299,11 @@
     try {
       await apiPost('/api/rides/' + rideId + '/' + action, {});
       toast('Trip updated: ' + action);
+      S.live.atTarget = '';
       await refresh();
+      const r = S.rides.find((x) => x.id === rideId);
+      if (action === 'start' && r) L.voice.speak(L.phrases.driver.started(r), { interrupt: true });
+      if (action === 'complete' && r) L.voice.speak(L.phrases.driver.completed(r), { interrupt: true, urgent: true });
     } catch (e) { toast(e.message, 'err'); }
   }
 
@@ -1175,6 +1402,7 @@
       S.maps.pax.setDrivers(S.drivers);
       const mine = currentPaxRide();
       S.maps.pax.setRides(mine ? [mine] : active.slice(0, 3));
+      S.maps.pax.setMe(S.live.paxFix);
       const eta = $('#pax-map-eta');
       if (eta) {
         if (mine && mine.etaMinutes) eta.textContent = '~' + mine.etaMinutes + ' min away';
@@ -1188,6 +1416,7 @@
       const d = myDriver();
       const trip = d ? S.rides.find((r) => r.driverId === d.id && ['accepted', 'arrived', 'started'].includes(r.status)) : null;
       S.maps.drv.setRides(trip ? [trip] : []);
+      S.maps.drv.setMe(S.live.drvFix);
     }
 
     if (S.maps.disp) {

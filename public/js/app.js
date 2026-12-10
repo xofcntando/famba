@@ -689,7 +689,8 @@
     paintMaps();
   }
 
-  function feePct() { return (S.cfg && S.cfg.platform ? S.cfg.platform.feePct : 20); }
+  function feePct() { return (S.cfg && S.cfg.platform ? S.cfg.platform.feePct : 0); }
+  function subUsd() { return (S.cfg && S.cfg.platform ? S.cfg.platform.subscriptionUsd : 5); }
 
   function myDriver() {
     const id = S.drv.id || localStorage.getItem('famba_driver') || null;
@@ -800,7 +801,7 @@
     if (cfg && cfg.cities) {
       const sel = $('#reg-city');
       if (sel && !sel.options.length) sel.innerHTML = cfg.cities.map((c) => '<option value="' + c.key + '">' + esc(c.name) + '</option>').join('');
-      $$('.fee-pct').forEach((n) => { n.textContent = feePct() + '%'; });
+      $$('.sub-price').forEach((n) => { n.textContent = '$' + subUsd().toFixed(2); });
       $$('.fee-number').forEach((n) => { n.textContent = cfg.platform.innbucksNumber; });
     }
     const d = myDriver();
@@ -813,7 +814,8 @@
     $('#drv-me-sub').textContent = (d.vehicle || '') + ' · ' + (d.plate || '') + ' · ' + ((cfg && cfg.cities.find((c) => c.key === d.city) || {}).name || d.city);
     try {
       const me = await apiGet('/api/drivers/' + d.id + '/me');
-      $('#drv-fee-owed').textContent = usd(me.fee.owedCents / 100) + (me.fee.blocked ? ' — pay to go online' : '');
+      const sb = me.subscription;
+      $('#drv-sub-status').textContent = sb.active ? sb.daysLeft + ' day' + (sb.daysLeft === 1 ? '' : 's') + ' left' : 'Expired — pay to go online';
       $('#drv-pay-list').innerHTML = me.payments.map((p) =>
         '<div>' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) + '</div>').join('');
     } catch (ex) {
@@ -829,12 +831,12 @@
     const box = $('#admin-pay-list');
     try {
       const r = await apiGet('/api/admin/payments', { 'x-admin-key': key });
-      const owed = r.drivers.filter((d) => d.feeOwedCents > 0).map((d) =>
-        '<div>' + esc(d.name) + ' (' + esc(d.phone) + ') owes <b>' + usd(d.feeOwedCents / 100) + '</b></div>').join('');
+      const owed = r.drivers.filter((d) => !d.subscriptionActive).map((d) =>
+        '<div>' + esc(d.name) + ' (' + esc(d.phone) + ') subscription <b>expired</b></div>').join('');
       const pend = r.payments.map((p) =>
         '<div class="mt-1"><b>' + esc(p.driverName) + '</b> · ' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) +
         (p.status === 'pending' ? ' <button class="btn btn-primary btn-sm" data-pay-ok="' + p.id + '">Confirm</button> <button class="btn btn-ghost btn-sm" data-pay-no="' + p.id + '">Reject</button>' : '') + '</div>').join('');
-      box.innerHTML = (owed || '<div class="muted">No fees owed.</div>') + pend;
+      box.innerHTML = (owed || '<div class="muted">All driver subscriptions are active.</div>') + pend;
       $$('[data-pay-ok]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payOk + '/confirm', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
       $$('[data-pay-no]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payNo + '/reject', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
     } catch (ex) { box.textContent = ex.message; }

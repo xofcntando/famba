@@ -60,7 +60,7 @@ app.get('/api/config', (req, res) => {
     provider: wa.providerName(),
     providerConfigured: wa.configured(),
     settings: s,
-    platform: { feePct: s.commissionPct, innbucksNumber: s.innbucksNumber, maxFeeOwedCents: s.maxFeeOwedCents },
+    platform: { feePct: s.commissionPct, subscriptionUsd: s.subscriptionCents / 100, subscriptionDays: s.subscriptionDays, trialDays: s.trialDays, innbucksNumber: s.innbucksNumber },
     fare: geo.FARE,
     cities: Object.keys(geo.CITIES).map((k) => ({ key: k, name: geo.CITIES[k].name })),
     placeCount: geo.allPlaces().length,
@@ -127,7 +127,7 @@ app.get('/api/drivers/:id/me', driverAuth, (req, res) => {
   const s = db.data.settings;
   res.json({
     driver: drivers.publicView(d),
-    fee: { pct: s.commissionPct, owedCents: d.feeOwedCents || 0, blocked: drivers.feeBlocked(d), payTo: s.innbucksNumber },
+    subscription: { priceUsd: s.subscriptionCents / 100, days: s.subscriptionDays, paidUntil: d.paidUntil || 0, daysLeft: drivers.subscriptionDaysLeft(d), active: drivers.subscriptionActive(d), payTo: s.innbucksNumber },
     payments: db.data.payments.filter((p) => p.driverId === d.id).slice(-10).reverse(),
   });
 });
@@ -155,7 +155,7 @@ app.post('/api/drivers/:id/offline', driverAuth, (req, res) => {
 
 /* Admin: confirm InnBucks fee payments (check your InnBucks wallet, then confirm). */
 app.get('/api/admin/payments', adminAuth, (req, res) => {
-  res.json({ payments: db.data.payments.slice().reverse(), drivers: drivers.all().map((d) => ({ id: d.id, name: d.name, phone: d.phone, city: d.city, feeOwedCents: d.feeOwedCents || 0, trips: d.trips })) });
+  res.json({ payments: db.data.payments.slice().reverse(), drivers: drivers.all().map((d) => ({ id: d.id, name: d.name, phone: d.phone, city: d.city, paidUntil: d.paidUntil || 0, subscriptionActive: drivers.subscriptionActive(d), daysLeft: drivers.subscriptionDaysLeft(d), trips: d.trips })) });
 });
 app.post('/api/admin/payments/:id/confirm', adminAuth, (req, res) => {
   try { res.json({ ok: true, payment: drivers.confirmPayment(req.params.id) }); } catch (e) { res.status(422).json({ error: e.message }); }

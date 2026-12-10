@@ -53,6 +53,14 @@ Driver API endpoints now always require a token. Before, drivers who signed up o
 
 **Meta Cloud API note:** free text only reaches numbers that messaged you in the last 24 hours. For website codes to reach anyone, create an approved *authentication* template and set `WA_OTP_TEMPLATE` (and `WA_OTP_TEMPLATE_LANG`). Registering inside WhatsApp does not need this. The template path is untested against live Meta.
 
+## Place names on the map
+
+A GPS fix used to be labelled "Near Ascot" using only the ~190 places in the gazetteer. Now `lib/reverse.js` asks OpenStreetMap (Nominatim) for the real road and suburb, so a driver reads "Banff Road, Hillside". The label shows immediately from what we already know, then upgrades in the background, so a slow lookup never delays a GPS fix. Results are cached (about 110 m cells, 24 h), requests are queued to one a second, and if OpenStreetMap is unreachable the label falls back to a distance and direction ("1 km SW of Hillside"). Passenger pickups and WhatsApp pins are named the same way.
+
+The public Nominatim server is for light use. For real volume run your own or use a paid provider: `REVERSE_URL`, `REVERSE_CONTACT` (an email address, required by their usage policy) and `REVERSE_DISABLED=1` to switch it off.
+
+The map now labels every known place that has room (not just a Harare shortlist, which left Bulawayo and Gweru almost unlabelled), names each driver's position under their pin, and names the pickup and drop-off of a ride.
+
 ## Driver verification (KYC)
 
 Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:

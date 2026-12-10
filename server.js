@@ -30,6 +30,7 @@ const features = require('./lib/features');
 const kyc = require('./lib/kyc');
 const webauth = require('./lib/webauth');
 const join = require('./lib/join');
+const reverse = require('./lib/reverse');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -239,12 +240,30 @@ app.delete('/api/admin/drivers/:id', adminAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+const GENERIC_PIN = /^(?:my |your |shared |current )?location$|^shared pin$/i;
+const refinedAt = new WeakMap();
+
+/** Replace a rough GPS label with the real road and suburb once OpenStreetMap answers. */
+function refineName(d, lat, lng, known) {
+  if (known) return;
+  const last = refinedAt.get(d) || 0;
+  if (Date.now() - last < 15000) return; // one lookup per driver per 15 s is plenty
+  refinedAt.set(d, Date.now());
+  reverse.lookup(lat, lng).then((label) => {
+    if (!label || !d.location || d.locationSource !== 'gps') return;
+    if (geo.haversineKm(d.location, { lat, lng }) > 0.3) return; // they have moved on, the next fix will name it
+    d.location.name = label;
+    db.save();
+    events.emit('driver:location', drivers.safeView(d));
+  }).catch(() => {});
+}
+
 /**
  * The "AI got my location" endpoint. Accepts either a place name or raw
  * coordinates and normalises both through the same gazetteer the WhatsApp bot
  * uses, so the console and the chat can never disagree about where a driver is.
  */
-app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
+app.post('/api/drivers/:id/location', driverAuth, async (req, res) => {
   const d = req.driver;
 
   const { lat, lng, name, place, live, accuracy, heading, speed } = req.body || {};
@@ -263,15 +282,19 @@ app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
       // drop anything that arrives faster than we could usefully show it.
       const gap = Date.now() - (d.locationAt || 0);
       if (d.locationSource === 'gps' && gap < 1500) return res.json({ ok: true, throttled: true, driver: drivers.publicView(d) });
-      const near = geo.nearby({ lat: la, lng: ln }, 4, d.city)[0];
-      resolved = { name: near ? 'Near ' + near.name : 'On the road', lat: la, lng: ln, city: d.city };
+      /* Name it from what we already know right now, then upgrade the label from
+       * OpenStreetMap in the background so a slow lookup never delays a GPS fix. */
+      const known = reverse.cached(la, ln);
+      resolved = { name: known || reverse.fallbackLabel({ lat: la, lng: ln }, d.city), lat: la, lng: ln, city: d.city };
       drivers.touchLocation(d, resolved, 'gps', {
         accuracyM: accuracy != null ? Number(accuracy) : null,
         heading: heading != null && heading !== '' ? Number(heading) : null,
         speedMps: speed != null && speed !== '' ? Number(speed) : null,
       });
+      refineName(d, la, ln, known);
     } else {
-      resolved = { name: name || 'Shared location', lat: la, lng: ln, city: d.city };
+      const given = String(name || '').trim();
+      resolved = { name: given && !GENERIC_PIN.test(given) ? given : await reverse.nameFor({ lat: la, lng: ln }, d.city), lat: la, lng: ln, city: d.city };
       drivers.touchLocation(d, resolved, 'pin');
     }
   } else {
@@ -478,8 +501,7 @@ app.post('/api/rides', async (req, res) => {
         return res.status(422).json({ error: 'Pickup location is not valid', field: 'from' });
       }
       // A real GPS pin has no name. Tell the driver which area it is in.
-      const near = geo.nearby({ lat: la, lng: ln }, 4, city)[0];
-      const label = near ? 'My location (near ' + near.name + ')' : String(b.pickup.name || 'My location').slice(0, 60);
+      const label = 'My location (' + (await reverse.nameFor({ lat: la, lng: ln }, city)) + ')';
       a = { ok: true, place: { name: label, lat: la, lng: ln, city } };
     } else {
       a = geo.resolve(b.from || '', { city });

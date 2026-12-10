@@ -971,7 +971,7 @@
     if (ride.status === 'arrived') return;
     if (t.stage === 'pickup') {
       if (m <= L.APPROACH_M) sayOnce(k + 'pickup:near', P.approaching(ride, m));
-      if (m <= 100) sayOnce(k + 'pickup:at', 'Your driver is right outside.', { interrupt: true, urgent: true });
+      if (m <= 100) sayOnce(k + 'pickup:at', 'Your driver is right outside. Look out for ' + (ride.plate || 'your driver') + '.', { interrupt: true, urgent: true });
     } else {
       if (m <= L.APPROACH_M) sayOnce(k + 'drop:near', P.nearDest(ride, m));
       if (m <= 100) sayOnce(k + 'drop:at', P.atDest(ride), { interrupt: true, urgent: true });
@@ -1020,6 +1020,13 @@
     if (navOn) {
       navOn.checked = localStorage.getItem('famba_nav') !== '0';
       navOn.addEventListener('change', () => { localStorage.setItem('famba_nav', navOn.checked ? '1' : '0'); if (!navOn.checked) clearNav(); });
+    }
+
+    // Automatic arrival is the default. Drivers can switch it off and it stays off.
+    const auto = $('#drv-auto-arrive');
+    if (auto) {
+      auto.checked = localStorage.getItem('famba_auto_arrive') !== '0';
+      auto.addEventListener('change', () => localStorage.setItem('famba_auto_arrive', auto.checked ? '1' : '0'));
     }
 
     const gps = $('#drv-gps');

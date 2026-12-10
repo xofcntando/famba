@@ -228,7 +228,7 @@ h.run('Famba conversation engine', async () => {
   await atest('a driver replying "1" is a bid, not a lock', async () => {
     const r = await say(DRV1, '1');
     h.has(r.text, 'Your offer is in');
-    h.has(r.text, 'you keep *$4.40*');
+    h.has(r.text, 'you keep *$4.95*');
     const ride = rides.activeForPassenger(PAX);
     h.eq(ride.status, 'offered');
     h.eq(ride.driverId, null);
@@ -307,20 +307,20 @@ h.run('Famba conversation engine', async () => {
     h.eq(rides.activeForPassenger(PAX).status, 'started');
   });
 
-  await atest('done completes the trip and splits the fare 88/12', async () => {
+  await atest('done completes the trip and splits the fare 99/1', async () => {
     const r = await say(DRV1, 'done');
     h.has(r.text, 'Trip complete');
-    h.has(r.text, 'Commission (12%): -$0.60');
-    h.has(r.text, 'You earned: $4.40');
+    h.has(r.text, 'Commission (1%): -$0.05');
+    h.has(r.text, 'You earned: $4.95');
     const ride = rides.byId(conv.session(PAX).rideId);
     h.eq(ride.status, 'completed');
-    h.eq(ride.commissionCents, 60);
-    h.eq(ride.driverPayoutCents, 440);
+    h.eq(ride.commissionCents, 5);
+    h.eq(ride.driverPayoutCents, 495);
   });
 
   await atest("the driver's earnings are credited", async () => {
     const d = drivers.byPhone(DRV1);
-    h.eq(d.earningsCents, 440);
+    h.eq(d.earningsCents, 495);
     h.eq(d.trips, 1);
   });
 
@@ -349,7 +349,7 @@ h.run('Famba conversation engine', async () => {
     const r = await say(DRV3, 'driver');
     h.has(r.text, 'Become a Famba driver');
     h.has(r.text, 'No app to download');
-    h.has(r.text, '88%');
+    h.has(r.text, '99%');
     h.has(r.text, 'full name');
   });
 

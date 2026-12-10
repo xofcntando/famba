@@ -39,17 +39,18 @@
     };
   };
 
-  async function apiGet(path) {
-    const r = await fetch(path);
+  const tok = () => localStorage.getItem('famba_token') || '';
+  async function apiGet(path, extra) {
+    const r = await fetch(path, { headers: Object.assign({ 'x-driver-token': tok() }, extra || {}) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Request failed');
     return d;
   }
 
-  async function apiPost(path, body) {
+  async function apiPost(path, body, extra) {
     const r = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: Object.assign({ 'Content-Type': 'application/json', 'x-driver-token': tok() }, extra || {}),
       body: JSON.stringify(body || {}),
     });
     const d = await r.json().catch(() => ({}));
@@ -127,6 +128,9 @@
     const fs = $('#footer-status');
     if (fs) fs.textContent = 'gazetteer ' + c.placeCount + ' places · ' + c.cities.length + ' cities · ' + c.provider;
 
+    const pc = $('#pax-city');
+    if (pc && !pc.options.length) pc.innerHTML = c.cities.map((x) => '<option value="' + x.key + '">' + esc(x.name) + '</option>').join('');
+    paintAuth();
     const pills = $('#city-pills');
     if (pills) {
       pills.innerHTML = c.cities.map((city, i) =>
@@ -406,6 +410,8 @@
 
     const req = $('#pax-request');
     if (req) req.addEventListener('click', requestRide);
+    const pc = $('#pax-city');
+    if (pc) pc.addEventListener('change', onPaxCity);
   }
 
   function initPassengerView() {
@@ -418,6 +424,25 @@
     paintMaps();
   }
 
+  const paxCity = () => ($('#pax-city') && $('#pax-city').value) || 'harare';
+
+  async function onPaxCity() {
+    const c = paxCity();
+    try {
+      const md = await apiGet('/api/map?city=' + encodeURIComponent(c));
+      const box = $('#pax-map');
+      if (box) { box.innerHTML = ''; S.maps.pax = FambaMap.create(box, md, { height: 750 }); }
+      const lab = $('#pax-city-label');
+      if (lab) lab.textContent = md.centre.name.toUpperCase();
+      const f = $('#pax-from'), t = $('#pax-to');
+      const cbd = md.places.filter((x) => x.kind !== 'road').slice(0, 2).map((x) => x.name);
+      if (cbd.length > 1) { f.value = cbd[0]; t.value = cbd[1]; }
+      S.pax.touched = false;
+      quotePassenger();
+      paintMaps();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
   async function quotePassenger() {
     const from = $('#pax-from');
     const to = $('#pax-to');
@@ -427,7 +452,7 @@
     if (!f || !t) return;
 
     try {
-      const d = await apiGet('/api/quote?from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t));
+      const d = await apiGet('/api/quote?city=' + encodeURIComponent(paxCity()) + '&from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t));
       S.pax.quote = d;
       const suggested = d.quote.suggestedUsd;
       if (!S.pax.touched) setFare(suggested);
@@ -478,6 +503,7 @@
 
     try {
       const d = await apiPost('/api/rides', {
+        city: paxCity(),
         from: from,
         to: to,
         fareUsd: S.pax.fare,
@@ -490,33 +516,12 @@
       paintPassenger();
       scheduleRefresh();
 
-      // Demo autopilot: have two nearby drivers actually reply through the
-      // conversation engine, so the offer list is real, not fabricated.
-      autopilotBids(d.ride);
     } catch (e) {
       toast(e.message, 'err');
     } finally {
       S.pax.busy = false;
       btn.disabled = false;
       btn.textContent = 'Find a driver';
-    }
-  }
-
-  async function autopilotBids(ride) {
-    const near = S.drivers
-      .filter((d) => d.available && d.location && d.phone)
-      .slice(0, 3);
-    if (!near.length) return;
-
-    for (let i = 0; i < near.length; i++) {
-      const d = near[i];
-      await new Promise((r) => setTimeout(r, 900 + i * 1100));
-      try {
-        // The closest driver takes the price; the second counters up a little.
-        const text = i === 1 ? String(Math.round((ride.fareUsd + 1) * 2) / 2) : '1';
-        await apiPost('/api/sim/message', { from: d.phone, text: text });
-        scheduleRefresh();
-      } catch (e) { /* driver may have gone stale */ }
     }
   }
 
@@ -645,13 +650,7 @@
   /* ---------------------------------------------------------- driver view */
 
   function wireDriver() {
-    const sel = $('#drv-select');
-    if (sel) sel.addEventListener('change', () => {
-      S.drv.id = sel.value;
-      S.drv.rideId = null;
-      paintDriver();
-      paintMaps();
-    });
+    wireDriverAuth();
 
     const toggle = $('#drv-toggle');
     if (toggle) toggle.addEventListener('click', toggleDriverOnline);
@@ -673,12 +672,7 @@
     if (!S.mapData) return;
     if (!S.maps.drv) S.maps.drv = FambaMap.create($('#drv-map'), S.mapData, { height: 750 });
 
-    const sel = $('#drv-select');
-    if (sel && !sel.options.length) {
-      sel.innerHTML = S.drivers.map((d) =>
-        '<option value="' + d.id + '">' + esc(d.name) + ' — ' + esc(d.vehicle || 'car') + '</option>').join('');
-      S.drv.id = S.drivers[0] ? S.drivers[0].id : null;
-    }
+    paintAuth();
 
     const pills = $('#drv-loc-pills');
     if (pills && !pills.children.length) {
@@ -695,8 +689,155 @@
     paintMaps();
   }
 
+  function feePct() { return (S.cfg && S.cfg.platform ? S.cfg.platform.feePct : 1); }
+
   function myDriver() {
-    return S.drivers.find((d) => d.id === S.drv.id) || null;
+    const id = S.drv.id || localStorage.getItem('famba_driver') || null;
+    if (!id) return null;
+    S.drv.id = id;
+    return S.drivers.find((d) => d.id === id) || null;
+  }
+
+  function setSession(r) {
+    localStorage.setItem('famba_token', r.token);
+    localStorage.setItem('famba_driver', r.driver.id);
+    S.drv.id = r.driver.id;
+  }
+
+  function wireDriverAuth() {
+    const reg = $('#drv-reg-form'), login = $('#drv-login-form'), err = $('#drv-auth-err');
+    const tabReg = $('#drv-tab-reg'), tabLogin = $('#drv-tab-login');
+    if (!reg) return;
+    const show = (r) => {
+      reg.style.display = r ? '' : 'none';
+      login.style.display = r ? 'none' : '';
+      tabReg.className = 'btn btn-sm grow ' + (r ? 'btn-primary' : 'btn-ghost');
+      tabLogin.className = 'btn btn-sm grow ' + (r ? 'btn-ghost' : 'btn-primary');
+      err.textContent = '';
+    };
+    tabReg.addEventListener('click', () => show(true));
+    tabLogin.addEventListener('click', () => show(false));
+
+    let gps = null;
+    $('#reg-place').addEventListener('input', () => { gps = null; $('#reg-gps-note').textContent = ''; });
+    $('#reg-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) return toast('GPS is not available on this device', 'err');
+      navigator.geolocation.getCurrentPosition((pos) => {
+        gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!$('#reg-place').value.trim()) $('#reg-place').value = 'My GPS location';
+        $('#reg-gps-note').textContent = 'GPS captured (' + gps.lat.toFixed(4) + ', ' + gps.lng.toFixed(4) + ')';
+      }, () => toast('Could not read your GPS. Type your suburb instead.', 'err'), { enableHighAccuracy: true, timeout: 10000 });
+    });
+
+    reg.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      try {
+        const r = await apiPost('/api/drivers/register', {
+          name: $('#reg-name').value, phone: $('#reg-phone').value, innbucks: $('#reg-innbucks').value,
+          vehicle: $('#reg-vehicle').value, plate: $('#reg-plate').value, city: $('#reg-city').value,
+          place: $('#reg-place').value, pin: $('#reg-pin').value,
+          lat: gps ? gps.lat : undefined, lng: gps ? gps.lng : undefined,
+        });
+        setSession(r);
+        toast('Welcome to Famba, ' + r.driver.name.split(' ')[0] + '!');
+        await refresh();
+        paintAuth();
+      } catch (ex) { err.textContent = ex.message; }
+    });
+
+    login.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      try {
+        const r = await apiPost('/api/drivers/login', { phone: $('#login-phone').value, pin: $('#login-pin').value });
+        setSession(r);
+        await refresh();
+        paintAuth();
+      } catch (ex) { err.textContent = ex.message; }
+    });
+
+    $('#drv-logout').addEventListener('click', () => {
+      localStorage.removeItem('famba_token');
+      localStorage.removeItem('famba_driver');
+      S.drv.id = null;
+      paintAuth();
+    });
+
+    $('#drv-pay-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const d = myDriver();
+      if (!d) return;
+      try {
+        await apiPost('/api/drivers/' + d.id + '/pay', { reference: $('#pay-ref').value, amountUsd: $('#pay-amt').value });
+        $('#pay-ref').value = ''; $('#pay-amt').value = '';
+        toast('Payment sent for confirmation');
+        paintAuth();
+      } catch (ex) { toast(ex.message, 'err'); }
+    });
+
+    const aKey = $('#admin-key');
+    if ($('#admin-load')) $('#admin-load').addEventListener('click', loadAdminPayments);
+    if (aKey) aKey.value = sessionStorage.getItem('famba_admin') || '';
+  }
+
+  async function ensureDriverMap(d) {
+    if (!d || !d.city || S.drvMapCity === d.city || S.drvMapBusy) return;
+    S.drvMapBusy = true;
+    try {
+      const md = await apiGet('/api/map?city=' + encodeURIComponent(d.city));
+      const box = $('#drv-map');
+      if (box) { box.innerHTML = ''; S.maps.drv = FambaMap.create(box, md, { height: 750 }); }
+      S.drvMapCity = d.city;
+      const chip = $('#drv-map-chip');
+      if (chip) chip.textContent = md.centre.name;
+      paintMaps();
+    } catch (e) { /* map is decorative */ } finally { S.drvMapBusy = false; }
+  }
+
+  async function paintAuth() {
+    const cfg = S.cfg;
+    if (cfg && cfg.cities) {
+      const sel = $('#reg-city');
+      if (sel && !sel.options.length) sel.innerHTML = cfg.cities.map((c) => '<option value="' + c.key + '">' + esc(c.name) + '</option>').join('');
+      $$('.fee-pct').forEach((n) => { n.textContent = feePct() + '%'; });
+      $$('.fee-number').forEach((n) => { n.textContent = cfg.platform.innbucksNumber; });
+    }
+    const d = myDriver();
+    const authBox = $('#drv-auth'), meBox = $('#drv-me');
+    if (!authBox || !meBox) return;
+    authBox.style.display = d ? 'none' : '';
+    meBox.style.display = d ? '' : 'none';
+    if (!d) return;
+    $('#drv-me-name').textContent = d.name;
+    $('#drv-me-sub').textContent = (d.vehicle || '') + ' · ' + (d.plate || '') + ' · ' + ((cfg && cfg.cities.find((c) => c.key === d.city) || {}).name || d.city);
+    try {
+      const me = await apiGet('/api/drivers/' + d.id + '/me');
+      $('#drv-fee-owed').textContent = usd(me.fee.owedCents / 100) + (me.fee.blocked ? ' — pay to go online' : '');
+      $('#drv-pay-list').innerHTML = me.payments.map((p) =>
+        '<div>' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) + '</div>').join('');
+    } catch (ex) {
+      // Token no longer valid (server restarted or logged in elsewhere)
+      localStorage.removeItem('famba_token'); localStorage.removeItem('famba_driver'); S.drv.id = null;
+      authBox.style.display = ''; meBox.style.display = 'none';
+    }
+  }
+
+  async function loadAdminPayments() {
+    const key = $('#admin-key').value;
+    sessionStorage.setItem('famba_admin', key);
+    const box = $('#admin-pay-list');
+    try {
+      const r = await apiGet('/api/admin/payments', { 'x-admin-key': key });
+      const owed = r.drivers.filter((d) => d.feeOwedCents > 0).map((d) =>
+        '<div>' + esc(d.name) + ' (' + esc(d.phone) + ') owes <b>' + usd(d.feeOwedCents / 100) + '</b></div>').join('');
+      const pend = r.payments.map((p) =>
+        '<div class="mt-1"><b>' + esc(p.driverName) + '</b> · ' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) +
+        (p.status === 'pending' ? ' <button class="btn btn-primary btn-sm" data-pay-ok="' + p.id + '">Confirm</button> <button class="btn btn-ghost btn-sm" data-pay-no="' + p.id + '">Reject</button>' : '') + '</div>').join('');
+      box.innerHTML = (owed || '<div class="muted">No fees owed.</div>') + pend;
+      $$('[data-pay-ok]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payOk + '/confirm', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
+      $$('[data-pay-no]', box).forEach((b) => b.addEventListener('click', async () => { await apiPost('/api/admin/payments/' + b.dataset.payNo + '/reject', {}, { 'x-admin-key': key }); loadAdminPayments(); }));
+    } catch (ex) { box.textContent = ex.message; }
   }
 
   async function toggleDriverOnline() {
@@ -744,9 +885,13 @@
     } catch (e) { toast(e.message, 'err'); }
   }
 
+  const paintAuthSoon = debounce(() => paintAuth(), 800);
+
   function paintDriver() {
     const d = myDriver();
     if (!d) return;
+    paintAuthSoon();
+    ensureDriverMap(d);
 
     const chip = $('#drv-online-chip');
     if (chip) {
@@ -783,7 +928,7 @@
       if (box) {
         box.innerHTML = mine.map(({ ride, offer }) =>
           '<div class="offer-card">' +
-            '<div class="price">' + usd(ride.fareUsd) + '<em>you keep ' + usd(ride.fareUsd * 0.88) + '</em></div>' +
+            '<div class="price">' + usd(ride.fareUsd) + '<em>you keep ' + usd(ride.fareUsd * (1 - feePct() / 100)) + '</em></div>' +
             '<button class="btn btn-primary btn-sm" data-accept="' + ride.id + '">Accept</button>' +
             '<div class="who"><b>' + esc(ride.pickup.name) + ' → ' + esc(ride.dropoff.name) + '</b>' +
             '<span>' + km(ride.distanceKm) + ' trip · ~' + (ride.quote ? ride.quote.minutes : '?') + ' min driving</span></div>' +

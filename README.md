@@ -116,23 +116,40 @@ The economics are deliberately boring and visible to both sides.
 | Per minute | $0.08 |
 | Minimum fare | $2.00 |
 | Long-trip discount | 10% beyond 15 km |
-| Commission | 12% |
-| Driver keeps | 88% |
+| Platform fee | 1% per completed trip |
+| Driver keeps | 99% |
 | ZiG reference rate | 26.5 per USD (configurable) |
 
 The quote engine models Harare traffic by hour rather than pretending every kilometre takes the same time: 19 km/h in the morning peak, 17 km/h in the evening peak, 26 km/h midday, 34 km/h after dark. Surge follows the same clock — ×1.2 at peak, ×1.4 late at night, ×1.3 in rain — and is always shown as a line item rather than folded invisibly into the total.
 
-A $10 fare splits into $1.20 commission and $8.80 to the driver, computed in integer cents so repeated arithmetic never drifts. The driver sees the split on the completion message, every time:
+A $10 fare splits into $0.10 platform fee and $9.90 to the driver, computed in integer cents so repeated arithmetic never drifts. The driver sees the split on the completion message, every time:
 
 ```
 🎉 Trip complete!
 Fare: $10.00
-Commission (12%): -$1.20
-You earned: $8.80
-Today's total: $8.80
+Commission (1%): -$0.10
+You earned: $9.90
+Today's total: $9.90
 ```
 
 ---
+
+## Real drivers, InnBucks and the 1% fee
+
+There is no demo fleet. A driver exists only because a real person registered on the **Driver** tab (or through WhatsApp): full name, WhatsApp number, their own InnBucks number, car, plate, **city** (Harare, Gweru, Bulawayo, Mutare and so on), where they are right now (typed suburb or the GPS button) and a 4-digit PIN. Existing databases have any old seeded demo drivers removed on first boot.
+
+Passengers can pay by InnBucks, cash or EcoCash. Famba takes **1% of every completed trip**. The fee is added to what the driver owes, and the driver pays it by InnBucks to the platform number (`INNBUCKS_NUMBER`, currently 0771629199) and submits the InnBucks reference on the Driver tab. You then open **Dispatch → Fees by InnBucks**, enter `ADMIN_KEY`, check your InnBucks wallet and press Confirm. A driver who owes `$5.00` or more cannot go online until they pay.
+
+Payments are confirmed by hand. There is no InnBucks API call, so nothing is marked paid until you confirm it.
+
+## MongoDB
+
+```bash
+MONGODB_URI=mongodb+srv://user:pass@cluster.mongodb.net/   # Atlas or any MongoDB
+MONGODB_DB=famba                                           # optional
+```
+
+On first boot with an empty database, an existing `data/famba.json` is imported. Each of drivers, rides, offers, passengers, messages and payments is its own collection, one document per record, and only changed records are written. Settings, counters and sessions live in one `meta` document. Leave `MONGODB_URI` unset to keep using the JSON file.
 
 ## Running it
 
@@ -140,10 +157,10 @@ Today's total: $8.80
 cd famba
 npm install
 npm start            # http://localhost:3000
-npm test             # 157 tests, no test framework
+npm test             # no test framework
 ```
 
-Node 18 or newer. Three dependencies — `express`, `compression`, `dotenv` — and no build step. State lives in `data/famba.json`, written atomically (temp file, then rename) with debounced flushes, so a crash mid-write cannot corrupt the database.
+Node 18 or newer. Four dependencies — `express`, `compression`, `dotenv`, `mongodb` — and no build step. Set `MONGODB_URI` to store everything in MongoDB; without it state lives in `data/famba.json`, written atomically (temp file, then rename).
 
 ### The five screens
 
@@ -235,7 +252,7 @@ npm test
 |---|---|---|
 | `test/geo.test.js` | 31 | Gazetteer integrity, haversine vs road distance, traffic speeds, fare model, ZiG, resolution ladder, city scoping, map payload |
 | `test/nlp.test.js` | 39 | Intent classification, English/Shona/Ndebele route extraction, fare parsing including ZiG, phone normalisation, malformed input |
-| `test/rides.test.js` | 34 | Creation, broadcast, bidding, choosing, lifecycle, cancellation, expiry, the 88/12 split |
+| `test/rides.test.js` | 34 | Creation, broadcast, bidding, choosing, lifecycle, cancellation, expiry, the 99/1 split |
 | `test/conversation.test.js` | 53 | The whole WhatsApp state machine, end to end, through `conversation.handle()` |
 
 Each file runs in its own throwaway data directory (`test/harness.js` sets `DATA_DIR` before any library is required), so a test run never touches the demo database.
@@ -284,7 +301,6 @@ famba/
 │   ├── rides.js           Bidding, lifecycle, commission
 │   ├── conversation.js    The WhatsApp state machine — the product
 │   ├── whatsapp.js        Provider abstraction: simulator / Meta / Twilio
-│   └── seed.js            Eight verified Harare drivers for the demo fleet
 ├── public/
 │   ├── index.html         All five views
 │   ├── css/               Design system, per-view styles
@@ -292,7 +308,7 @@ famba/
 │       ├── app.js         Routing, API client, WhatsApp simulator
 │       └── map.js         Hand-drawn SVG map — no tiles, no API key
 ├── test/                  Harness + four suites
-└── data/famba.json        State (created on first boot)
+└── data/famba.json        State when MongoDB is not configured
 ```
 
 ---

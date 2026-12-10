@@ -26,6 +26,7 @@ const wa = require('./lib/whatsapp');
 const conversation = require('./lib/conversation');
 const admin = require('./lib/admin');
 const routing = require('./lib/routing');
+const features = require('./lib/features');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -289,6 +290,26 @@ app.get('/api/rides/:id', (req, res) => {
   const r = rides.byId(req.params.id);
   if (!r) return res.status(404).json({ error: 'Ride not found' });
   res.json(rides.view(r));
+});
+
+/* Shared trip: what a family member sees. No phone numbers, no earnings. */
+app.get('/api/track/:token', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  const v = features.trackView(req.params.token);
+  if (!v) return res.status(404).json({ error: 'This trip link has expired or does not exist.' });
+  res.json(v);
+});
+app.get('/t/:token', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
+  res.sendFile(path.join(__dirname, 'public', 'track.html'));
+});
+
+/* Admin: SOS alerts raised from WhatsApp. */
+app.get('/api/admin/sos', adminAuth, (req, res) => {
+  res.json({ alerts: features.sosAll().slice().reverse().slice(0, 100) });
+});
+app.post('/api/admin/sos/:id/resolve', adminAuth, (req, res) => {
+  try { res.json({ ok: true, alert: features.resolveSos(req.params.id) }); } catch (e) { res.status(404).json({ error: e.message }); }
 });
 
 /* A tiny in-memory throttle: every booking pings real drivers on WhatsApp, so

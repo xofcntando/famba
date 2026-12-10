@@ -33,6 +33,16 @@ Browsers pause GPS when the screen locks, so the driver page requests a screen w
 
 **Admin login.** Set `ADMIN_USER` and `ADMIN_PASS` in the server environment (never in code - this repo is public). Dispatch > Subscriptions shows a login form; sessions last 12 hours and five wrong attempts lock an address for 15 minutes. The old `ADMIN_KEY` header still works.
 
+## Rider conveniences and safety
+
+**Saved places.** `save home Avondale` and `save work Joina City` store a place once. After that `home to Eastgate`, `Eastgate to work` or `ndoda kuenda kumba` book the trip. `my places` lists them, `forget home` removes one.
+
+**Share my trip.** Once a driver has accepted, `share trip` returns a private link (`PUBLIC_URL/t/<token>`) plus a message ready to forward. The page needs no app and no login, refreshes every few seconds and shows status, driver first name, car, plate and the driver's live position. It never shows phone numbers or earnings, and it stops working 24 hours after the trip closes.
+
+**SOS.** Any passenger or driver can send `sos` (or `panic`, `emergency`). Famba records the alert, sends the trip, driver, car, last known location and live link to every number in `SOS_PHONES`, and tells the sender to call the police (999 or 995 - confirm the right numbers for your area). Repeat alerts within two minutes are not re-sent. Admins list alerts at `GET /api/admin/sos` and close them with `POST /api/admin/sos/:id/resolve`.
+
+**History and receipts.** `history` shows the last five completed trips (drivers see what they earned). `receipt` shows the full receipt of the latest trip in USD and ZiG.
+
 ## Why this shape
 
 Zimbabwe's ride-hailing market is small, cash-heavy and price-sensitive. Three constraints shaped every decision here.

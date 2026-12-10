@@ -500,6 +500,16 @@
               <button class="btn btn-ghost btn-block btn-sm mt-1" type="submit">I have paid</button>
             </form>
             <div id="drv-pay-list" class="small muted mt-1"></div>
+            <div class="divider"></div>
+            <div id="drv-kyc">
+              <div class="row between"><span class="small muted">Identity verification</span><b id="drv-kyc-status">—</b></div>
+              <p class="small muted mt-1" id="drv-kyc-msg"></p>
+              <div id="drv-kyc-form" style="display:none">
+                <div class="input-group"><input class="input" id="kyc-id" placeholder="ID no. e.g. 63-123456-K-42" autocomplete="off" /><button class="btn btn-ghost btn-sm" id="kyc-id-save" type="button">Save</button></div>
+                <div id="kyc-docs" class="mt-1"></div>
+                <button class="btn btn-primary btn-block btn-sm mt-1" id="kyc-submit" type="button" disabled>Submit for review</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -611,6 +621,11 @@
             <div id="admin-session" class="row between" style="display:none"><span class="small muted">Logged in as admin</span><button class="btn btn-ghost btn-sm" id="admin-logout" type="button">Log out</button></div>
             <div id="admin-pay-list" class="small mt-1"></div>
           </div>
+        </div>
+
+        <div class="panel mt-2" id="admin-kyc-panel">
+          <div class="panel-head"><h3>Driver verification</h3><span class="sub" id="admin-kyc-sub">admin</span></div>
+          <div class="panel-body"><div id="admin-kyc-list" class="small"><span class="muted">Log in as admin to review documents.</span></div></div>
         </div>
 
         <div class="panel mt-2">

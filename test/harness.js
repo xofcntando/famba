@@ -21,6 +21,8 @@ function sandbox(name) {
   process.env.DATA_DIR = dir;
   process.env.SEED = '0';
   process.env.WHATSAPP_PROVIDER = 'famba';
+  /* Older suites predate KYC and sign drivers up in one step. */
+  process.env.KYC_REQUIRED = 'false';
   return dir;
 }
 

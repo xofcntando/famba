@@ -43,6 +43,28 @@ Browsers pause GPS when the screen locks, so the driver page requests a screen w
 
 **History and receipts.** `history` shows the last five completed trips (drivers see what they earned). `receipt` shows the full receipt of the latest trip in USD and ZiG.
 
+## Driver verification (KYC)
+
+Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:
+
+1. their ID number (Zimbabwe national ID such as `63-123456-K-42`, or a passport number)
+2. a photo of the ID
+3. a photo of their driving licence
+4. a selfie
+5. a photo of the car with the number plate readable
+
+On WhatsApp this is a chat: the bot asks for each item in turn, accepts JPEG/PNG/WebP photos, and says what is wrong when a file is not an image or is too small. On the web driver page the same items are uploaded from the phone camera (photos are shrunk in the browser first). Once everything is in, the status becomes `pending` and `ADMIN_PHONES` get a WhatsApp alert.
+
+An admin reviews the documents under Dispatch > Driver verification, opens each photo, and approves or rejects with a reason (and, through the API, which documents to redo). Approval verifies the driver, starts the free trial and tells them on WhatsApp; rejection sends the reason and `kyc` resumes at the missing document. Until approved a driver cannot go online or be matched.
+
+Photos are saved to `KYC_DIR` (default `data/kyc`), outside `public/`, and are served only to a logged-in admin. **In production point `KYC_DIR` at a persistent volume**: if your host wipes its disk on deploy, the photos go with it. ID numbers are never written to the public message log, never returned by driver endpoints, and one ID number can belong to only one driver.
+
+Drivers verified before KYC existed keep working and can add documents by sending `kyc`. Set `KYC_ENFORCE_LEGACY=true` to require documents from them too, and `KYC_REQUIRED=false` to switch KYC off.
+
+Endpoints: `GET /api/drivers/:id/kyc`, `POST /api/drivers/:id/kyc/idnumber`, `POST /api/drivers/:id/kyc/:kind` (raw image body, `kind` is `idphoto`, `licence`, `selfie` or `car`), `POST /api/drivers/:id/kyc/submit`; admin: `GET /api/admin/kyc`, `GET /api/admin/kyc/:id/:kind`, `POST /api/admin/kyc/:id/approve`, `POST /api/admin/kyc/:id/reject`.
+
+Note that a person checking photos is not a background check. Face-matching and licence validation with a provider is the next step if you need it.
+
 ## Why this shape
 
 Zimbabwe's ride-hailing market is small, cash-heavy and price-sensitive. Three constraints shaped every decision here.

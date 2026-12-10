@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Famba — Name your fare. Ride in minutes.</title>
+<meta name="description" content="Famba is Zimbabwe's WhatsApp ride-hailing service. Name your own fare, get matched with a nearby driver, and track them live — all inside a WhatsApp chat. No app to download." />
+<meta name="theme-color" content="#070B09" />
+<meta property="og:title" content="Famba — WhatsApp ride-hailing for Zimbabwe" />
+<meta property="og:description" content="Name your fare. Ride in minutes. Drivers link their WhatsApp once — our AI reads their location from the chat." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/css/famba.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2300C46A'/%3E%3Cpath d='M9 22V10h11v3h-7v2h6v3h-6v4z' fill='%2304170E'/%3E%3C/svg%3E" />
+<script src="https://sites.super.myninja.ai/_assets/ninja-daytona-script.js"></script>
+</head>
+<body>
+
+<!-- ============================================================ topbar -->
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#home" data-nav="home">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 20V4h12v3.4H8.6v3.2H16v3.4H8.6V20H5Z" fill="#04170E"/>
+        </svg>
+      </span>
+      <span>Famba<small>by NK-Brands</small></span>
+    </a>
+
+    <nav class="nav">
+      <a href="#home" data-nav="home" class="active">Home</a>
+      <a href="#passenger" data-nav="passenger">Passenger</a>
+      <a href="#driver" data-nav="driver">Driver</a>
+      <a href="#dispatch" data-nav="dispatch">Dispatch</a>
+      <a href="#whatsapp" data-nav="whatsapp" class="nav-cta">Try the bot →</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<!-- ============================================================== HOME -->
+<section class="view active" id="view-home">
+
+  <div class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">
+          <span class="flag"><i></i><i></i><i></i><i></i></span>
+          Built for Zimbabwe · Harare &amp; Bulawayo live
+        </span>
+
+        <h1>
+          Name your fare.<br />
+          <span class="accent">Ride in minutes.</span>
+        </h1>
+
+        <p class="hero-lede">
+          Famba is ride-hailing that lives in <strong>WhatsApp</strong>. You say where you are,
+          where you're going, and what you'll pay. Nearby drivers accept or counter-offer.
+          <strong>No app to download</strong> — and drivers link their number once, because
+          our AI reads their location straight from the chat.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#passenger">
+            Request a ride
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="#driver">Drive &amp; earn 88%</a>
+        </div>
+
+        <div class="hero-stats">
+          <div class="stat"><b id="stat-places">—</b><span>Locations mapped</span></div>
+          <div class="stat"><b id="stat-drivers">—</b><span>Drivers online</span></div>
+          <div class="stat"><b>88%</b><span>Driver payout</span></div>
+          <div class="stat"><b>0 MB</b><span>App to install</span></div>
+        </div>
+      </div>
+
+      <!-- phone mock -->
+      <div class="phone-stage">
+        <div class="phone-glow"></div>
+
+        <div class="float-card fc-1">
+          <div class="fc-label">AI read the location</div>
+          <div class="fc-value green">Borrowdale ✓</div>
+        </div>
+        <div class="float-card fc-2">
+          <div class="fc-label">Passenger offered</div>
+          <div class="fc-value gold">$5.00</div>
+        </div>
+        <div class="float-card fc-3">
+          <div class="fc-label">Driver keeps</div>
+          <div class="fc-value">$4.40</div>
+        </div>
+
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="wa-top">
+              <div class="wa-avatar">F</div>
+              <div>
+                <div class="wa-title">Famba Rides</div>
+                <div class="wa-sub" id="hero-wa-sub">online · replies instantly</div>
+              </div>
+            </div>
+            <div class="wa-body" id="hero-chat"></div>
+            <div class="wa-input">
+              <input type="text" id="hero-input" placeholder="Type a message" aria-label="Demo message" />
+              <button class="wa-send" id="hero-send" aria-label="Send">
+                <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- how it works -->
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="kicker">How it works</div>
+        <h2>Four messages. That's the whole app.</h2>
+        <p>
+          There is no sign-up form, no card to add, no OTP to wait for. Your phone number
+          is your account, and the chat is the interface. Everything below happens inside
+          the same WhatsApp thread you already use to talk to your family.
+        </p>
+      </div>
+
+      <div class="steps">
+        <article class="step">
+          <div class="step-num">01</div>
+          <h3>Say where you are</h3>
+          <p>Send a 📍 pin, or just type it — <em>“ndiri kuAvondale”</em>, “Sam Levy's”, “corner Samora and Nyerere”. Our gazetteer knows the suburbs, malls, hospitals and street corners of ten Zimbabwean cities — offline, no map API.</p>
+          <svg class="step-icon" viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.3 7-11a7 7 0 1 0-14 0c0 4.7 7 11 7 11Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="10" r="2.4" stroke="currentColor" stroke-width="1.6"/></svg>
+        </article>
+
+        <article class="step">
+          <div class="step-num">02</div>
+          <h3>Name your price</h3>
+          <p>We quote a fair range. You decide what to offer — <em>$4</em>, <em>$6</em>, whatever the trip is worth to you. No surge multiplier you didn't choose.</p>
+          <svg class="step-icon" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M16.5 7.5c0-1.7-2-3-4.5-3s-4.5 1.3-4.5 3 2 3 4.5 3 4.5 1.3 4.5 3-2 3-4.5 3-4.5-1.3-4.5-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </article>
+
+        <article class="step">
+          <div class="step-num">03</div>
+          <h3>Pick your driver</h3>
+          <p>Nearby drivers see your offer with distance and ETA. They accept or counter. You get a numbered list and reply <em>2</em> to choose.</p>
+          <svg class="step-icon" viewBox="0 0 24 24" fill="none"><path d="M4 16h16M6 16l1.6-5.2A2 2 0 0 1 9.5 9.3h5a2 2 0 0 1 1.9 1.5L18 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="18" r="1.6" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="18" r="1.6" stroke="currentColor" stroke-width="1.6"/></svg>
+        </article>
+
+        <article class="step">
+          <div class="step-num">04</div>
+          <h3>Ride &amp; pay cash</h3>
+          <p>Track the driver live, get their plate and a 4-digit trip code. Pay in USD or ZiG at the end. Rate with a single digit.</p>
+          <svg class="step-icon" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- the AI part -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="kicker">The part that makes it work</div>
+        <h2>Drivers link WhatsApp once. Our AI does the rest.</h2>
+        <p>
+          This is the piece that usually needs an app: knowing where a driver is. Famba
+          gets it from the conversation itself — a location pin, a typed suburb, or a
+          live session. The moment the driver sends it, the pin appears on the dispatch
+          map and they start receiving requests.
+        </p>
+      </div>
+
+      <div class="app-shell" style="grid-template-columns:1fr 1fr">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>What the driver types</h3>
+            <span class="chip"><span class="dot"></span>AI parsing</span>
+          </div>
+          <div class="panel-body">
+            <div class="feed" id="ai-examples"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>What the system understands</h3>
+            <span class="chip gold">no API key</span>
+          </div>
+          <div class="panel-body">
+            <div id="ai-resolved"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fare-grid mt-3">
+        <div class="card">
+          <div class="card-title">
+            <h3>Why not just use an LLM?</h3>
+          </div>
+          <p class="small" style="color:var(--text-300);line-height:1.75">
+            Because a fare bot that hallucinates is worse than one that asks “sorry?”.
+            Famba's language layer is deterministic: rule-based intent classification and
+            entity extraction over a local gazetteer. It answers in under a second on a
+            $40 Android, works with no data bundle once cached, and can never invent a
+            suburb that doesn't exist. When it isn't sure, it shows you the candidates
+            and asks — which is exactly what a good dispatcher would do.
+          </p>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <h3>Shona and Ndebele are first-class</h3>
+          </div>
+          <p class="small" style="color:var(--text-300);line-height:1.75">
+            <em>“ndiri kuAvondale, ndoda kuenda Eastgate”</em> and
+            <em>“ngise Nkulumane ngifuna ukuya Egodini”</em> are parsed with the same
+            confidence as English. The locative prefixes — <span class="mono">ku-</span>,
+            <span class="mono">pa-</span>, <span class="mono">kwa-</span> — are stripped as
+            grammar, not treated as part of the place name. “Ndasvika” marks arrival,
+            “ndatora” starts the trip, “ndapedza” ends it.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- fares -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="kicker">Fares</div>
+        <h2>You see the maths. Both sides do.</h2>
+        <p>
+          Every quote is built from a base fare, distance, time and an honest surge factor
+          — and the breakdown is shown to the passenger and the driver. Compare a typical
+          Harare trip with a fixed-price competitor.
+        </p>
+      </div>
+
+      <div class="fare-grid">
+        <div class="compare">
+          <div class="compare-row head">
+            <span>Typical Harare trip</span>
+            <span>Famba (you name it)</span>
+            <span>Fixed-price app</span>
+          </div>
+          <div class="compare-row"><span class="route">Avondale → Eastgate</span><span class="us">$5.00</span><span class="them">$6.80</span></div>
+          <div class="compare-row"><span class="route">CBD → Borrowdale</span><span class="us">$6.50</span><span class="them">$8.20</span></div>
+          <div class="compare-row"><span class="route">Glen View → CBD</span><span class="us">$7.00</span><span class="them">$9.40</span></div>
+          <div class="compare-row"><span class="route">Mbare → RGM Airport</span><span class="us">$9.50</span><span class="them">$12.00</span></div>
+          <div class="compare-row"><span class="route">Kuwadzana → Avondale</span><span class="us">$8.00</span><span class="them">$10.60</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><h3>Live fare calculator</h3><span class="sub">Harare rates</span></div>
+          <div class="field">
+            <label for="calc-from">From</label>
+            <input class="input" id="calc-from" value="Avondale" />
+          </div>
+          <div class="field">
+            <label for="calc-to">To</label>
+            <input class="input" id="calc-to" value="Eastgate Mall" />
+          </div>
+          <button class="btn btn-primary btn-block" id="calc-go">Quote this trip</button>
+          <div id="calc-out" class="mt-2"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- driver economics -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="kicker">For drivers</div>
+        <h2>Keep 88%. No app. No data plan gymnastics.</h2>
+        <p>
+          A driver links their WhatsApp once, sends a pin, and is online. Presence expires
+          after 12 minutes of silence, so closing WhatsApp is the same as going off shift —
+          no “offline” button to forget. Commission is 12%, and it's printed on every trip
+          receipt.
+        </p>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="label">Commission</div><div class="value gold">12%</div><div class="delta">flat, no hidden fees</div></div>
+        <div class="kpi"><div class="label">Driver keeps</div><div class="value green">88%</div><div class="delta up">paid same day, cash</div></div>
+        <div class="kpi"><div class="label">Presence TTL</div><div class="value">12<span style="font-size:15px"> min</span></div><div class="delta">silence = off shift</div></div>
+        <div class="kpi"><div class="label">Setup time</div><div class="value">~2<span style="font-size:15px"> min</span></div><div class="delta">5 messages, no forms</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><h3>What a Saturday looks like</h3><span class="sub">Harare, 10 trips</span></div>
+        <div class="compare">
+          <div class="compare-row head"><span>Trip type</span><span>Gross</span><span>You keep</span></div>
+          <div class="compare-row"><span class="route">6 × short city trips @ $5</span><span class="them">$30.00</span><span class="us">$26.40</span></div>
+          <div class="compare-row"><span class="route">3 × cross-suburb @ $8</span><span class="them">$24.00</span><span class="us">$21.12</span></div>
+          <div class="compare-row"><span class="route">1 × airport run @ $12</span><span class="them">$12.00</span><span class="us">$10.56</span></div>
+          <div class="compare-row" style="background:rgba(0,196,106,0.07)"><span class="route"><b>Day total</b></span><span class="them"><b>$66.00</b></span><span class="us"><b>$58.08</b></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- coverage -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="kicker">Coverage</div>
+        <h2>Ten cities in the gazetteer, two live today.</h2>
+        <p>
+          Harare and Bulawayo are fully mapped with suburbs, landmarks, hospitals,
+          universities, malls and road intersections. The other eight are seeded and
+          ready for launch.
+        </p>
+      </div>
+      <div class="pills" id="city-pills" style="gap:9px"></div>
+    </div>
+  </section>
+
+  <!-- final CTA -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="card" style="padding:44px;text-align:center;background:linear-gradient(160deg,rgba(0,196,106,0.13),rgba(255,197,61,0.05));border-color:rgba(0,196,106,0.28)">
+        <h2 style="font-size:clamp(26px,3.4vw,40px)">Try the actual bot. Right here.</h2>
+        <p style="color:var(--text-300);margin-top:14px;max-width:52ch;margin-inline:auto">
+          The WhatsApp tab is not a mock-up. It posts to the same conversation engine that
+          answers a real Meta Cloud API webhook. Send “hi” and see what comes back.
+        </p>
+        <div class="row" style="justify-content:center;margin-top:26px;gap:12px;flex-wrap:wrap">
+          <a class="btn btn-primary" href="#whatsapp">Open the simulator</a>
+          <a class="btn btn-ghost" href="#dispatch">See live dispatch</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</section>
+
+<!-- ========================================================= PASSENGER -->
+<section class="view" id="view-passenger">
+  <div class="wrap" style="padding-top:38px">
+    <div class="row between wrap mb-2" style="gap:16px">
+      <div>
+        <h2 style="font-size:clamp(26px,3.2vw,38px)">Request a ride</h2>
+        <p class="muted small mt-1">Name your fare. Nearby drivers accept or counter. Pay cash at the end.</p>
+      </div>
+      <span class="chip"><span class="dot"></span><span id="pax-conn">connecting…</span></span>
+    </div>
+
+    <div class="app-shell">
+      <!-- left: request form -->
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h3>Your trip</h3><span class="sub mono" id="pax-city-label">HARARE</span></div>
+          <div class="panel-body">
+            <div class="field">
+              <label for="pax-from">Pickup</label>
+              <input class="input" id="pax-from" placeholder="Avondale, or send a pin" value="Avondale" />
+            </div>
+            <div class="field">
+              <label for="pax-to">Drop-off</label>
+              <input class="input" id="pax-to" placeholder="Eastgate Mall" value="Eastgate Mall" />
+            </div>
+            <div class="pills" id="pax-suggest"></div>
+
+            <div class="divider"></div>
+
+            <div class="field">
+              <label>What will you offer?</label>
+              <div class="fare-stepper">
+                <button type="button" id="fare-minus" aria-label="Lower fare">−</button>
+                <div class="fare-value"><span id="fare-amount">$5.00</span><small id="fare-hint">fair price ≈ $5.50</small></div>
+                <button type="button" id="fare-plus" aria-label="Raise fare">+</button>
+              </div>
+              <div class="pills" id="fare-pills"></div>
+            </div>
+
+            <div class="field">
+              <label for="pax-payment">Payment</label>
+              <select class="select" id="pax-payment">
+                <option value="cash">Cash — USD</option>
+                <option value="zig">Cash — ZiG</option>
+                <option value="ecocash">EcoCash</option>
+              </select>
+            </div>
+
+            <button class="btn btn-primary btn-block" id="pax-request">Find a driver</button>
+            <p class="small muted center mt-1" id="pax-note">Drivers within 6 km get your offer.</p>
+          </div>
+        </div>
+
+        <div class="panel mt-2" id="pax-offers-panel" style="display:none">
+          <div class="panel-head"><h3>Driver offers</h3><span class="sub" id="pax-offers-count">0</span></div>
+          <div class="panel-body" id="pax-offers"></div>
+        </div>
+      </div>
+
+      <!-- right: map + status -->
+      <div>
+        <div class="map-wrap tall">
+          <div class="map-overlay">
+            <span class="chip" id="pax-map-chip">Harare · live</span>
+            <span class="chip gold" id="pax-map-eta">—</span>
+          </div>
+          <div id="pax-map"></div>
+          <div class="map-legend">
+            <span><i style="background:#00C46A"></i>Driver free</span>
+            <span><i style="background:#FFC53D"></i>On a trip</span>
+            <span><i style="background:#FF5A3C"></i>Your route</span>
+          </div>
+        </div>
+
+        <div class="panel mt-2" id="pax-status-panel" style="display:none">
+          <div class="panel-head"><h3>Trip status</h3><span class="chip" id="pax-status-chip">—</span></div>
+          <div class="panel-body">
+            <div class="status-track" id="pax-track"></div>
+            <div id="pax-ride-detail"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ DRIVER -->
+<section class="view" id="view-driver">
+  <div class="wrap" style="padding-top:38px">
+    <div class="row between wrap mb-2" style="gap:16px">
+      <div>
+        <h2 style="font-size:clamp(26px,3.2vw,38px)">Driver console</h2>
+        <p class="muted small mt-1">Link WhatsApp once. Send a pin or type where you are — we do the rest.</p>
+      </div>
+      <span class="chip" id="drv-online-chip"><span class="dot"></span><span>offline</span></span>
+    </div>
+
+    <div class="app-shell">
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h3>Who am I</h3><span class="sub">simulated phone</span></div>
+          <div class="panel-body">
+            <div class="field">
+              <label for="drv-select">Driver</label>
+              <select class="select" id="drv-select"></select>
+            </div>
+            <div class="row" style="gap:8px">
+              <button class="btn btn-primary grow" id="drv-toggle">Go online</button>
+              <button class="btn btn-ghost" id="drv-refresh" title="Refresh">↻</button>
+            </div>
+            <p class="small muted mt-1" id="drv-hint">Presence expires after 12 minutes of silence.</p>
+          </div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head"><h3>Update location</h3><span class="chip gold">AI</span></div>
+          <div class="panel-body">
+            <div class="field">
+              <label for="drv-loc">Type a place</label>
+              <div class="input-group">
+                <input class="input" id="drv-loc" placeholder="ndiri kuBorrowdale" />
+                <button class="btn btn-ghost btn-sm" id="drv-loc-go">Send</button>
+              </div>
+            </div>
+            <div class="pills" id="drv-loc-pills"></div>
+            <div class="divider"></div>
+            <button class="btn btn-ghost btn-block btn-sm" id="drv-pin">📍 Send a location pin (random nearby)</button>
+            <div id="drv-loc-out" class="mt-2"></div>
+          </div>
+        </div>
+
+        <div class="panel mt-2" id="drv-offers-panel" style="display:none">
+          <div class="panel-head"><h3>Incoming requests</h3><span class="sub" id="drv-offers-count">0</span></div>
+          <div class="panel-body" id="drv-offers"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="map-wrap tall">
+          <div class="map-overlay">
+            <span class="chip" id="drv-map-chip">Harare</span>
+            <span class="chip" id="drv-map-pos">—</span>
+          </div>
+          <div id="drv-map"></div>
+          <div class="map-legend">
+            <span><i style="background:#00C46A"></i>Available</span>
+            <span><i style="background:#FFC53D"></i>Busy</span>
+          </div>
+        </div>
+
+        <div class="panel mt-2" id="drv-trip-panel" style="display:none">
+          <div class="panel-head"><h3>Current trip</h3><span class="chip" id="drv-trip-chip">—</span></div>
+          <div class="panel-body">
+            <div class="status-track" id="drv-track"></div>
+            <div id="drv-trip-detail"></div>
+            <div class="row mt-2" style="gap:8px;flex-wrap:wrap" id="drv-actions"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================== DISPATCH -->
+<section class="view" id="view-dispatch">
+  <div class="wrap" style="padding-top:38px">
+    <div class="row between wrap mb-2" style="gap:16px">
+      <div>
+        <h2 style="font-size:clamp(26px,3.2vw,38px)">Dispatch</h2>
+        <p class="muted small mt-1">Every driver, every ride, live. This is what the ops desk sees.</p>
+      </div>
+      <span class="chip"><span class="dot"></span><span id="disp-conn">connecting…</span></span>
+    </div>
+
+    <div class="kpis" id="disp-kpis"></div>
+
+    <div class="app-shell" style="grid-template-columns:1fr 330px">
+      <div>
+        <div class="map-wrap tall" style="min-height:520px">
+          <div class="map-overlay">
+            <span class="chip" id="disp-map-chip">Harare · live</span>
+            <span class="chip gold" id="disp-clock">—</span>
+          </div>
+          <div id="disp-map"></div>
+          <div class="map-legend">
+            <span><i style="background:#00C46A"></i>Available</span>
+            <span><i style="background:#FFC53D"></i>Busy</span>
+            <span><i style="background:#5A6B64"></i>Offline</span>
+            <span><i style="background:#FF5A3C"></i>Active ride</span>
+          </div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head"><h3>Ride feed</h3><span class="sub" id="disp-rides-count">0</span></div>
+          <div class="panel-body"><div class="feed" id="disp-feed"></div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h3>Fleet</h3><span class="sub" id="disp-fleet-count">0</span></div>
+          <div class="panel-body" style="padding:8px"><div class="driver-list" id="disp-drivers"></div></div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head"><h3>Message log</h3><span class="sub">WhatsApp</span></div>
+          <div class="panel-body" style="padding:10px"><div class="feed" id="disp-msgs" style="max-height:300px"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================== WHATSAPP -->
+<section class="view" id="view-whatsapp">
+  <div class="wrap" style="padding-top:38px">
+    <div class="row between wrap mb-2" style="gap:16px">
+      <div>
+        <h2 style="font-size:clamp(26px,3.2vw,38px)">WhatsApp simulator</h2>
+        <p class="muted small mt-1">This posts to the real conversation engine — the same one a Meta webhook hits.</p>
+      </div>
+      <span class="chip gold">provider: <span id="wa-provider" class="mono">—</span></span>
+    </div>
+
+    <div class="app-shell" style="grid-template-columns:340px 1fr">
+      <!-- the phone -->
+      <div class="phone" style="width:100%;height:620px;margin:0">
+        <div class="phone-screen">
+          <div class="wa-top">
+            <div class="wa-avatar">F</div>
+            <div>
+              <div class="wa-title">Famba Rides</div>
+              <div class="wa-sub" id="wa-sub">online · replies instantly</div>
+            </div>
+          </div>
+          <div class="wa-body" id="wa-chat"></div>
+          <div class="wa-input">
+            <input type="text" id="wa-input" placeholder="Type a message" aria-label="Message" />
+            <button class="wa-send" id="wa-send" aria-label="Send">
+              <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- controls -->
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h3>Session</h3><span class="sub mono" id="wa-session">—</span></div>
+          <div class="panel-body">
+            <div class="field">
+              <label for="wa-phone">Your number</label>
+              <div class="input-group">
+                <input class="input" id="wa-phone" value="0771234567" />
+                <button class="btn btn-ghost btn-sm" id="wa-reset">Reset</button>
+              </div>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <button class="btn btn-ghost btn-sm" data-script="passenger">Passenger script</button>
+              <button class="btn btn-ghost btn-sm" data-script="driver">Driver script</button>
+              <button class="btn btn-ghost btn-sm" data-script="clear">Clear chat</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head"><h3>Try saying</h3><span class="sub">tap to send</span></div>
+          <div class="panel-body">
+            <div class="pills" id="wa-quick"></div>
+          </div>
+        </div>
+
+        <div class="panel mt-2">
+          <div class="panel-head"><h3>How this is wired</h3></div>
+          <div class="panel-body">
+            <p class="small" style="color:var(--text-300);line-height:1.8">
+              In production, Meta posts to <span class="mono">POST /api/whatsapp/webhook</span>.
+              We normalise the payload, hand it to <span class="mono">conversation.handle()</span>,
+              and send replies back through the Graph API. This panel calls
+              <span class="mono">POST /api/sim/message</span>, which runs the identical path and
+              returns the replies for display. Set <span class="mono">WHATSAPP_PROVIDER=meta</span>
+              with a token and phone ID to go live — nothing else changes.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================================================= footer -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-inner">
+      <div style="max-width:340px">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M5 20V4h12v3.4H8.6v3.2H16v3.4H8.6V20H5Z" fill="#04170E"/></svg>
+          </span>
+          <span>Famba<small>by NK-Brands</small></span>
+        </div>
+        <p>WhatsApp-first ride-hailing for Zimbabwe. Name your fare, ride in minutes, pay cash. Built by NtandoKelly-Mods.</p>
+      </div>
+
+      <div class="col">
+        <h4>Product</h4>
+        <a href="#passenger">Request a ride</a>
+        <a href="#driver">Drive with Famba</a>
+        <a href="#dispatch">Dispatch console</a>
+        <a href="#whatsapp">Bot simulator</a>
+      </div>
+
+      <div class="col">
+        <h4>Cities</h4>
+        <a href="#home">Harare</a>
+        <a href="#home">Bulawayo</a>
+        <a href="#home">Mutare</a>
+        <a href="#home">Gweru</a>
+      </div>
+
+      <div class="col">
+        <h4>Company</h4>
+        <a href="#home">About</a>
+        <a href="#home">Driver terms</a>
+        <a href="#home">Privacy</a>
+        <a href="#home">Contact</a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© <span id="year"></span> Famba · NK-Brands / NtandoKelly-Mods · Harare, Zimbabwe</span>
+      <span class="mono" id="footer-status">—</span>
+    </div>
+  </div>
+</footer>
+
+<div class="toast-stack" id="toasts"></div>
+
+<script src="/js/map.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+# Famba
+
+**Name your fare. Ride in minutes.** A WhatsApp-first ride-hailing platform for Zimbabwe, built by **NK-Brands / NtandoKelly-Mods**.
+
+Famba takes inDrive's central idea — the passenger sets the price and drivers compete for the trip — and removes the thing that keeps most Zimbabwean drivers off ride-hailing platforms: the app. There is nothing to download on either side. A passenger sends a WhatsApp message. A driver sends one message to sign up and never opens an app store. The chat *is* the product.
+
+```
+Passenger: ndiri kuAvondale, ndoda kuenda Eastgate
+Famba:     Your trip 🚗
+           📍 From: Avondale
+           🏁 To: Eastgate Mall
+           📏 About 5.2 km · ~14 min
+           A fair price is around $5.50 (145.75 ZiG).
+           You set the price — what will you offer?
+
+Passenger: 5
+Famba:     ✅ Request sent! Your code is 5547.
+           💰 Your offer: $5.00
+           I've pinged 4 drivers near you.
+```
+
+---
+
+## Why this shape
+
+Zimbabwe's ride-hailing market is small, cash-heavy and price-sensitive. Three constraints shaped every decision here.
+
+**Data is expensive and phones are modest.** A 40 MB app is a real barrier, and an app that needs a 4G connection to render a map is worse than no app. Famba is a WhatsApp conversation, which every phone in the country already has installed, and the web console ships a hand-drawn SVG map with no tile server, no API key and no network calls.
+
+**Cash is the default, and USD and ZiG circulate side by side.** Every quote is shown in both currencies, and the parser understands both. A driver's payout is computed in cents so nothing drifts.
+
+**Fares are negotiated, not calculated.** An algorithm that sets the price is an algorithm that can be argued with. inDrive's model — the passenger names a number, nearby drivers accept it or counter — moves the negotiation into the open where both sides can see it. Famba keeps that, and adds a *suggested* fair price as a reference point rather than a rule.
+
+---
+
+## The WhatsApp-first architecture
+
+The design rule is that a driver never installs anything. Their phone number is their account, their chat is their dashboard, and their location arrives as a message.
+
+```
+                    ┌──────────────────────────────┐
+   WhatsApp  ──────►│  lib/whatsapp.js             │
+   (Meta / Twilio / │  normalise → { from, type,   │
+    simulator)      │    text, location }          │
+                    └──────────────┬───────────────┘
+                                   ▼
+                    ┌──────────────────────────────┐
+                    │  lib/conversation.js         │
+                    │  one message in, one reply   │
+                    │  out — the whole product     │
+                    └──┬────────┬────────┬─────────┘
+                       ▼        ▼        ▼
+              ┌────────┐ ┌──────────┐ ┌────────┐
+              │ nlp.js │ │  geo.js  │ │rides.js│
+              │ intent │ │gazetteer │ │bidding │
+              │ + slot │ │ + fares  │ │ + life │
+              └────────┘ └──────────┘ └───┬────┘
+                                          ▼
+                                   ┌────────────┐
+                                   │ drivers.js │
+                                   │ presence   │
+                                   └────────────┘
+```
+
+### How the AI gets a driver's location
+
+This is the part the product lives or dies on, so it is deliberately not a single mechanism. `drivers.touchLocation()` accepts three kinds of input and records which one it got, because the confidence differs:
+
+| Source | How it arrives | Accuracy | Recorded as |
+|---|---|---|---|
+| **Location pin** | Driver taps 📎 → Location in WhatsApp | Exact lat/lng | `locationSource: 'pin'` |
+| **Typed place** | "ndiri kuAvondale", "I'm at Sam Levy's" | Suburb-level, ~200 m | `locationSource: 'text'` |
+| **Live location** | WhatsApp keeps sending pins during a shift | Exact, continuously updated | `locationSource: 'pin'` |
+
+A typed place is resolved against a local gazetteer of **172 locations** — 136 suburbs, landmarks, malls and hospitals plus 36 named roads — across ten Zimbabwean cities. There is no geocoding API in the loop, which means it works on a $2 bundle with the data off, and it never bills per lookup. The resolver walks a ladder of six strategies and stops at the first hit: explicit coordinates, exact name match, road intersection ("Samora Machel and Second"), contained substring, Levenshtein fuzzy match, then a disambiguation menu if several places share a name.
+
+Two details matter more than they look. The index is keyed by `${city}|${name}`, because "CBD" exists in all ten cities and a global name map would silently send every Bulawayo passenger to Harare. And Shona and Ndebele attach locative prefixes directly to nouns with no space — *kuAvondale*, *paJoina*, *kwaBorrowdale* — so `ku-`, `pa-` and `kwa-` are stripped as grammar rather than treated as part of the place name.
+
+### Presence without an app
+
+A driver who closes WhatsApp has effectively ended their shift, and there is no "offline" button to press. `PRESENCE_TTL_MS` is twelve minutes: any driver whose last location ping is older than that stops being matchable, automatically. That is how a real shift ends — you stop looking at your phone. The demo fleet is exempt, because simulated drivers are a picture of a live fleet rather than real handsets, and a demo map that empties itself after twelve minutes is a broken demo.
+
+### Why rule-based NLP and not an LLM
+
+A fare bot that hallucinates a suburb is worse than a bot that says "sorry?". `lib/nlp.js` is deterministic: rule-based intent classification plus entity extraction, roughly 300 lines, no model, no API call, no per-message cost. It answers in under a millisecond on a cheap Android, it works with the data off, and — the part that actually matters — when it is unsure it asks a question instead of inventing an answer. An LLM in this position would need a latency budget, a cost budget and a fallback path, and would still occasionally invent a pickup point.
+
+---
+
+## The bidding model
+
+An "accept" from a driver is a **bid at the passenger's price**, not a lock on the ride. That distinction is the whole product.
+
+```
+1. Passenger names a fare            →  ride.status = 'requested'
+2. Ride broadcasts to nearby drivers →  ride.status = 'offered'
+3. Driver replies "1"                →  offer.status = 'bid'   (ride stays open)
+   Driver replies "6"                →  offer.kind  = 'counter'
+4. Passenger sees a numbered menu    →  picks one
+5. chooseOffer()                     →  ride.status = 'accepted', others 'lost'
+```
+
+Because the ride stays open while bids arrive, a passenger with four nearby drivers gets four options and picks the best one — cheapest, closest, best rated, or the car they recognise. Every driver who bid and lost is told so immediately, because a driver sitting on a silent chat waiting for a ride that already left is a driver who goes back to rank-hailing.
+
+The ride lifecycle is `requested → offered → accepted → arrived → started → completed`, with `cancelled` and `expired` as terminal states. A ride that nobody takes expires after `rideTimeoutSec` (180 s by default) and stops accepting bids.
+
+---
+
+## Money
+
+The economics are deliberately boring and visible to both sides.
+
+| Item | Value |
+|---|---|
+| Base fare | $1.50 |
+| Per kilometre | $0.55 |
+| Per minute | $0.08 |
+| Minimum fare | $2.00 |
+| Long-trip discount | 10% beyond 15 km |
+| Commission | 12% |
+| Driver keeps | 88% |
+| ZiG reference rate | 26.5 per USD (configurable) |
+
+The quote engine models Harare traffic by hour rather than pretending every kilometre takes the same time: 19 km/h in the morning peak, 17 km/h in the evening peak, 26 km/h midday, 34 km/h after dark. Surge follows the same clock — ×1.2 at peak, ×1.4 late at night, ×1.3 in rain — and is always shown as a line item rather than folded invisibly into the total.
+
+A $10 fare splits into $1.20 commission and $8.80 to the driver, computed in integer cents so repeated arithmetic never drifts. The driver sees the split on the completion message, every time:
+
+```
+🎉 Trip complete!
+Fare: $10.00
+Commission (12%): -$1.20
+You earned: $8.80
+Today's total: $8.80
+```
+
+---
+
+## Running it
+
+```bash
+cd famba
+npm install
+npm start            # http://localhost:3000
+npm test             # 157 tests, no test framework
+```
+
+Node 18 or newer. Three dependencies — `express`, `compression`, `dotenv` — and no build step. State lives in `data/famba.json`, written atomically (temp file, then rename) with debounced flushes, so a crash mid-write cannot corrupt the database.
+
+### The five screens
+
+| Route | What it is |
+|---|---|
+| `/` | Landing page — the pitch, the fare calculator, the economics |
+| `/#passenger` | Request a ride, name a fare, watch offers arrive |
+| `/#driver` | Go online, receive offers, run the trip, update location |
+| `/#dispatch` | Operations — live map, fleet, ride feed, message log |
+| `/#whatsapp` | A working WhatsApp simulator wired to the real bot |
+
+The simulator is the important one. `POST /api/sim/message` feeds a message into `conversation.handle()` — the exact same entry point the Meta webhook uses — and returns the replies. The entire product can be demonstrated, tested and debugged without a Meta business account, a phone number or a single cent of API credit.
+
+---
+
+## Connecting real WhatsApp
+
+The transport layer is one interface with three back ends, chosen by environment variable. The conversation engine never knows which one is live.
+
+### Meta Cloud API (recommended for production)
+
+```bash
+WHATSAPP_PROVIDER=meta
+WA_PHONE_NUMBER_ID=123456789012345
+WA_TOKEN=EAAG...              # permanent system-user token
+WA_VERIFY_TOKEN=famba-verify  # any string you choose
+```
+
+Point the Meta webhook at `https://your-host/api/whatsapp/webhook`. Meta calls it once with `hub.mode=subscribe` to verify — the handler echoes `hub.challenge` back when the token matches — then POSTs message batches to the same URL. Inbound text, location pins, button replies and list replies are all normalised into one shape.
+
+The Cloud API is the cheaper path: Meta bills per conversation, not per message, and there is no BSP sitting in the middle adding markup.
+
+### Twilio
+
+```bash
+WHATSAPP_PROVIDER=twilio
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
+```
+
+Point the Twilio webhook at `POST /api/whatsapp/twilio`. Twilio sends form-encoded bodies including `Latitude`/`Longitude` when a user shares a pin, and the handler normalises those too.
+
+### Simulator (default)
+
+```bash
+WHATSAPP_PROVIDER=famba   # or just leave it unset
+```
+
+Every outbound message is stored and pushed over Server-Sent Events to the simulator UI. Nothing leaves the machine.
+
+A failed send is logged and recorded but never thrown — a transport hiccup must not destroy a ride in progress.
+
+---
+
+## What the bot understands
+
+Passengers type what they would type to a friend, in English, Shona or Ndebele, and the parser handles the code-switching that real Zimbabwean messages contain.
+
+| They type | Famba does |
+|---|---|
+| `Avondale to Eastgate` | Quotes the trip |
+| `ndiri kuAvondale, ndoda kuenda Eastgate` | Quotes the trip (locative prefixes stripped) |
+| `ngiseBelvedere, ngifuna ukuya Eastgate` | Quotes the trip (Ndebele) |
+| `ndiri paJoina City, ndoda kuenda kwaBorrowdale` | Quotes the trip (landmark + `kwa-`) |
+| `5` | Requests the ride at $5.00 |
+| `100 zig` | Requests the ride at $3.77 (ZiG converted, not read as dollars) |
+| `Samora Machel and Second` | Resolves the intersection |
+| 📎 Location pin | Uses the pin as the pickup |
+| `status` | Where is my driver |
+| `cancel` | Cancels the active ride |
+| `driver` | Starts (or resumes) driver onboarding |
+
+Drivers get a second vocabulary: `online`, `offline`, `location`, `1` to accept, a number to counter, `arrived`, `start`, `done`, `earnings`, `help`. A bare `1` from a driver holding an offer is always an accept — never one dollar — which is the kind of ambiguity that only shows up when you actually run the thing.
+
+Global interrupts (`help`, `status`, `cancel`, `thanks`) work in every state, because people type them mid-conversation regardless of what the bot is waiting for. And the draft survives the interruption: asking for help halfway through booking does not lose the pickup you already gave.
+
+---
+
+## Tests
+
+```bash
+npm test
+```
+
+157 assertions across four files, no mocha, no jest, no 400 MB of `node_modules`. The runner is `test/harness.js` — about 150 lines that print a pass/fail summary and set a non-zero exit code. A test runner heavier than the thing it tests is a smell.
+
+| File | Tests | Covers |
+|---|---|---|
+| `test/geo.test.js` | 31 | Gazetteer integrity, haversine vs road distance, traffic speeds, fare model, ZiG, resolution ladder, city scoping, map payload |
+| `test/nlp.test.js` | 39 | Intent classification, English/Shona/Ndebele route extraction, fare parsing including ZiG, phone normalisation, malformed input |
+| `test/rides.test.js` | 34 | Creation, broadcast, bidding, choosing, lifecycle, cancellation, expiry, the 88/12 split |
+| `test/conversation.test.js` | 53 | The whole WhatsApp state machine, end to end, through `conversation.handle()` |
+
+Each file runs in its own throwaway data directory (`test/harness.js` sets `DATA_DIR` before any library is required), so a test run never touches the demo database.
+
+The conversation tests are the ones worth reading. They drive the bot the way a person would — typing, not calling internals — because the failures that matter are conversational: asking the same question twice, losing a place name, printing `undefined` into the chat, treating a driver's `1` as one dollar. Several of those were real bugs found this way.
+
+---
+
+## API
+
+Everything the web console does, the API does.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Liveness, provider, uptime |
+| `GET` | `/api/config` | Brand, settings, fare table, cities, place count |
+| `GET` | `/api/map?city=harare` | Places, roads, bbox for the SVG map |
+| `GET` | `/api/drivers?city=` | Fleet with presence and location |
+| `POST` | `/api/drivers/:id/online` \| `/offline` | Shift control |
+| `POST` | `/api/drivers/:id/location` | Update position (pin or place) |
+| `GET` | `/api/quote?from=&to=` | Fare quote with breakdown |
+| `GET` | `/api/resolve?q=` | Place resolution, with candidates |
+| `GET` | `/api/rides` \| `/api/rides/:id` | Ride feed and detail |
+| `POST` | `/api/rides` | Create a request |
+| `POST` | `/api/rides/:id/accept` \| `counter` \| `choose` \| `cancel` \| `arrive` \| `start` \| `complete` | Lifecycle |
+| `GET` | `/api/stats` | GMV, commission, completion rate |
+| `GET` | `/api/messages?phone=` | WhatsApp history |
+| `GET` | `/api/stream` | Server-Sent Events — live map and dispatch |
+| `GET`/`POST` | `/api/whatsapp/webhook` | Meta Cloud API |
+| `POST` | `/api/whatsapp/twilio` | Twilio |
+| `POST` | `/api/sim/message` | Simulator — the same path the webhook takes |
+
+---
+
+## Layout
+
+```
+famba/
+├── server.js              Express app, routes, timers, graceful shutdown
+├── lib/
+│   ├── store.js           Atomic JSON persistence, debounced writes
+│   ├── events.js          In-process event bus → SSE
+│   ├── geo.js             Gazetteer, haversine, traffic, fares, ZiG, resolver
+│   ├── nlp.js             Intent + entity extraction, Shona/Ndebele
+│   ├── drivers.js         Registry, onboarding, presence, ratings, earnings
+│   ├── rides.js           Bidding, lifecycle, commission
+│   ├── conversation.js    The WhatsApp state machine — the product
+│   ├── whatsapp.js        Provider abstraction: simulator / Meta / Twilio
+│   └── seed.js            Eight verified Harare drivers for the demo fleet
+├── public/
+│   ├── index.html         All five views
+│   ├── css/               Design system, per-view styles
+│   └── js/
+│       ├── app.js         Routing, API client, WhatsApp simulator
+│       └── map.js         Hand-drawn SVG map — no tiles, no API key
+├── test/                  Harness + four suites
+└── data/famba.json        State (created on first boot)
+```
+
+---
+
+## Known limits
+
+The gazetteer covers ten cities and 172 locations, which is enough for Harare and thin outside it — a driver in Zvishavane will be asked for a pin rather than a place name. Payment is recorded as `cash` or `wallet` but nothing settles automatically; integrating EcoCash or Paynow would be the next piece of real work. The map is a schematic, not a routing engine: distances are haversine with a road factor, not turn-by-turn. And presence is a twelve-minute TTL rather than a real background location service, which is the honest trade for having no app to run one.
+
+---
+
+**Famba** — *famba* is Shona for *go*. Built by NK-Brands / NtandoKelly-Mods.

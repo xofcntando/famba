@@ -1,0 +1,20 @@
+{
+  "name": "famba",
+  "version": "1.0.0",
+  "description": "Famba — WhatsApp-first ride-hailing for Zimbabwe. Name your fare, ride in minutes. By NK-Brands / NtandoKelly-Mods.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test/geo.test.js && node test/nlp.test.js && node test/rides.test.js && node test/conversation.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "keywords": ["ride-hailing", "whatsapp", "zimbabwe", "harare", "indrive", "famba", "nk-brands"],
+  "author": "NtandoKelly-Mods",
+  "license": "MIT",
+  "dependencies": {
+    "compression": "^1.8.2",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

@@ -689,7 +689,7 @@
     paintMaps();
   }
 
-  function feePct() { return (S.cfg && S.cfg.platform ? S.cfg.platform.feePct : 1); }
+  function feePct() { return (S.cfg && S.cfg.platform ? S.cfg.platform.feePct : 20); }
 
   function myDriver() {
     const id = S.drv.id || localStorage.getItem('famba_driver') || null;

@@ -69,13 +69,13 @@
             Request a ride
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
-          <a class="btn btn-ghost" href="#driver">Drive &amp; keep 99%</a>
+          <a class="btn btn-ghost" href="#driver">Drive &amp; keep 80%</a>
         </div>
 
         <div class="hero-stats">
           <div class="stat"><b id="stat-places">—</b><span>Locations mapped</span></div>
           <div class="stat"><b id="stat-drivers">—</b><span>Drivers online</span></div>
-          <div class="stat"><b>99%</b><span>Driver payout</span></div>
+          <div class="stat"><b>80%</b><span>Driver payout</span></div>
           <div class="stat"><b>0 MB</b><span>App to install</span></div>
         </div>
       </div>
@@ -280,18 +280,18 @@
     <div class="wrap">
       <div class="section-head">
         <div class="kicker">For drivers</div>
-        <h2>Keep 99%. No app. No data plan gymnastics.</h2>
+        <h2>Keep 80%. No app. No data plan gymnastics.</h2>
         <p>
           A driver links their WhatsApp once, sends a pin, and is online. Presence expires
           after 12 minutes of silence, so closing WhatsApp is the same as going off shift —
-          no “offline” button to forget. Our fee is just 1% per trip, paid by InnBucks, and it's printed on every trip
+          no “offline” button to forget. Our fee is a flat 20% per trip, paid by InnBucks, and it's printed on every trip
           receipt.
         </p>
       </div>
 
       <div class="kpis">
-        <div class="kpi"><div class="label">Commission</div><div class="value gold">1%</div><div class="delta">per trip, no hidden fees</div></div>
-        <div class="kpi"><div class="label">Driver keeps</div><div class="value green">99%</div><div class="delta up">InnBucks or cash</div></div>
+        <div class="kpi"><div class="label">Commission</div><div class="value gold">20%</div><div class="delta">per trip, no hidden fees</div></div>
+        <div class="kpi"><div class="label">Driver keeps</div><div class="value green">80%</div><div class="delta up">InnBucks or cash</div></div>
         <div class="kpi"><div class="label">Presence TTL</div><div class="value">12<span style="font-size:15px"> min</span></div><div class="delta">silence = off shift</div></div>
         <div class="kpi"><div class="label">Setup time</div><div class="value">~2<span style="font-size:15px"> min</span></div><div class="delta">5 messages, no forms</div></div>
       </div>
@@ -300,10 +300,10 @@
         <div class="card-title"><h3>What a Saturday looks like</h3><span class="sub">Harare, 10 trips</span></div>
         <div class="compare">
           <div class="compare-row head"><span>Trip type</span><span>Gross</span><span>You keep</span></div>
-          <div class="compare-row"><span class="route">6 × short city trips @ $5</span><span class="them">$30.00</span><span class="us">$26.40</span></div>
-          <div class="compare-row"><span class="route">3 × cross-suburb @ $8</span><span class="them">$24.00</span><span class="us">$23.76</span></div>
-          <div class="compare-row"><span class="route">1 × airport run @ $12</span><span class="them">$12.00</span><span class="us">$11.88</span></div>
-          <div class="compare-row" style="background:rgba(0,196,106,0.07)"><span class="route"><b>Day total</b></span><span class="them"><b>$66.00</b></span><span class="us"><b>$58.08</b></span></div>
+          <div class="compare-row"><span class="route">6 × short city trips @ $5</span><span class="them">$30.00</span><span class="us">$24.00</span></div>
+          <div class="compare-row"><span class="route">3 × cross-suburb @ $8</span><span class="them">$24.00</span><span class="us">$19.20</span></div>
+          <div class="compare-row"><span class="route">1 × airport run @ $12</span><span class="them">$12.00</span><span class="us">$9.60</span></div>
+          <div class="compare-row" style="background:rgba(0,196,106,0.07)"><span class="route"><b>Day total</b></span><span class="them"><b>$66.00</b></span><span class="us"><b>$52.80</b></span></div>
         </div>
       </div>
     </div>
@@ -463,7 +463,7 @@
               <div class="field"><label for="reg-city">City</label><select class="select" id="reg-city"></select></div>
               <div class="field"><label for="reg-place">Where are you now?</label><div class="input-group"><input class="input" id="reg-place" placeholder="Suburb or landmark, e.g. Mkoba" required /><button class="btn btn-ghost btn-sm" id="reg-gps" type="button">📍 GPS</button></div><p class="small muted" id="reg-gps-note"></p></div>
               <div class="field"><label for="reg-pin">Choose a 4-digit PIN</label><input class="input" id="reg-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" required /></div>
-              <p class="small muted">Famba takes <b class="fee-pct">1%</b> of each trip. You pay it by InnBucks to <b class="fee-number">0771629199</b>.</p>
+              <p class="small muted">Famba takes <b class="fee-pct">20%</b> of each trip. You pay it by InnBucks to <b class="fee-number">0771629199</b>.</p>
               <button class="btn btn-primary btn-block mt-1" type="submit">Register as a driver</button>
             </form>
             <form id="drv-login-form" autocomplete="off" style="display:none">
@@ -485,7 +485,7 @@
             </div>
             <p class="small muted mt-1" id="drv-hint">Presence expires after 12 minutes of silence.</p>
             <div class="divider"></div>
-            <div class="row between"><span class="small muted">Famba fee owed (<span class="fee-pct">1%</span> per trip)</span><b id="drv-fee-owed">$0.00</b></div>
+            <div class="row between"><span class="small muted">Famba fee owed (<span class="fee-pct">20%</span> per trip)</span><b id="drv-fee-owed">$0.00</b></div>
             <p class="small muted mt-1">Pay by InnBucks to <b class="fee-number">0771629199</b>, then send the reference here.</p>
             <form id="drv-pay-form" class="mt-1" autocomplete="off">
               <div class="input-group"><input class="input" id="pay-ref" placeholder="InnBucks reference" required /><input class="input" id="pay-amt" inputmode="decimal" placeholder="$ amount" style="max-width:90px" required /></div>

@@ -21,8 +21,8 @@ h.run('drivers — registration & InnBucks fee', async () => {
   h.test('a fresh database has zero drivers', () => {
     h.eq(drivers.all().length, 0);
   });
-  h.test('platform fee is 1% and paid to the InnBucks number', () => {
-    h.eq(db.data.settings.commissionPct, 1);
+  h.test('platform fee is 20% and paid to the InnBucks number', () => {
+    h.eq(db.data.settings.commissionPct, 20);
     h.eq(db.data.settings.innbucksNumber, '0771629199');
   });
 
@@ -58,8 +58,8 @@ h.run('drivers — registration & InnBucks fee', async () => {
     h.ok(!drivers.authorized(d, 'nope'));
   });
 
-  h.group('1% fee');
-  h.test('each completed trip adds 1% to what the driver owes the platform', () => {
+  h.group('20% fee');
+  h.test('each completed trip adds 20% to what the driver owes the platform', () => {
     const d = drivers.all()[0];
     const a = geo.resolve('Ridgemont', { city: 'gweru' });
     const b = geo.resolve('Gweru CBD', { city: 'gweru' });
@@ -70,20 +70,20 @@ h.run('drivers — registration & InnBucks fee', async () => {
     rides.transition(r.id, 'arrived');
     rides.transition(r.id, 'started');
     const done = rides.transition(r.id, 'completed');
-    h.eq(done.commissionCents, 10);
-    h.eq(done.driverPayoutCents, 990);
-    h.eq(d.feeOwedCents, 10);
+    h.eq(done.commissionCents, 200);
+    h.eq(done.driverPayoutCents, 800);
+    h.eq(d.feeOwedCents, 200);
   });
   h.test('a driver who owes too much cannot go online until paid', () => {
     const d = drivers.all()[0];
-    d.feeOwedCents = 600;
+    d.feeOwedCents = 1100;
     h.throws(() => drivers.setOnline(d, true));
     h.ok(!drivers.isAvailable(d));
   });
   h.test('payment must be confirmed by the platform before the balance drops', () => {
     const d = drivers.all()[0];
-    const p = drivers.reportPayment(d, 'IB123456', 600);
-    h.eq(d.feeOwedCents, 600);
+    const p = drivers.reportPayment(d, 'IB123456', 1100);
+    h.eq(d.feeOwedCents, 1100);
     drivers.confirmPayment(p.id);
     h.eq(d.feeOwedCents, 0);
     h.throws(() => drivers.confirmPayment(p.id));

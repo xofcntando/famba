@@ -281,7 +281,7 @@
         '<div class="row between" style="margin-bottom:10px">' +
           '<div><div class="small muted">' + esc(d.from.name) + ' → ' + esc(d.to.name) + '</div>' +
           '<div class="mono small" style="color:var(--text-400);margin-top:2px">' + km(q.km) + ' · ~' + q.minutes + ' min</div></div>' +
-          '<div style="text-align:right"><div style="font-family:var(--font-display);font-size:24px;font-weight:600;color:var(--green-400)">' + usd(q.suggestedUsd) + '</div>' +
+          '<div style="text-align:right"><div style="font-family:var(--font-display);font-size:24px;font-weight:600;color:var(--brand-400)">' + usd(q.suggestedUsd) + '</div>' +
           '<div class="small muted">' + d.zig + ' ZiG</div></div>' +
         '</div>' +
         '<div class="compare" style="border-radius:10px">' +
@@ -702,7 +702,7 @@
     const rows = [];
     rows.push('<div class="row between" style="margin-bottom:8px"><span class="small muted">Pickup</span><b class="small">' + esc(ride.pickup.name) + '</b></div>');
     rows.push('<div class="row between" style="margin-bottom:8px"><span class="small muted">Drop-off</span><b class="small">' + esc(ride.dropoff.name) + '</b></div>');
-    rows.push('<div class="row between" style="margin-bottom:8px"><span class="small muted">Fare</span><b class="small" style="color:var(--green-400)">' + usd(ride.fareUsd) + ' <span class="muted">· ' + (ride.fareZig || '') + ' ZiG</span></b></div>');
+    rows.push('<div class="row between" style="margin-bottom:8px"><span class="small muted">Fare</span><b class="small" style="color:var(--brand-400)">' + usd(ride.fareUsd) + ' <span class="muted">· ' + (ride.fareZig || '') + ' ZiG</span></b></div>');
 
     if (ride.driverName) {
       rows.push('<div class="divider"></div>');
@@ -1385,7 +1385,7 @@
     out.innerHTML = '<p class="small muted">Reading…</p>';
     try {
       const r = await apiPost('/api/drivers/' + d.id + '/location', { place: val });
-      out.innerHTML = '<div class="chip" style="border-color:rgba(0,196,106,.4)">📍 ' + esc(r.resolved.name) +
+      out.innerHTML = '<div class="chip" style="border-color:rgba(139,92,246,.4)">📍 ' + esc(r.resolved.name) +
         ' · <span class="mono">' + Number(r.resolved.lat).toFixed(4) + ', ' + Number(r.resolved.lng).toFixed(4) + '</span></div>';
       if (S.maps.drv) S.maps.drv.ping(r.resolved.lat, r.resolved.lng);
       toast('Location updated: ' + r.resolved.name);
@@ -1406,7 +1406,7 @@
     const chip = $('#drv-online-chip');
     if (chip) {
       chip.className = 'chip' + (d.available ? '' : ' muted');
-      chip.innerHTML = '<span class="dot" style="background:' + (d.available ? 'var(--green-500)' : 'var(--text-400)') + '"></span><span>' +
+      chip.innerHTML = '<span class="dot" style="background:' + (d.available ? 'var(--brand-500)' : 'var(--text-400)') + '"></span><span>' +
         (d.available ? 'online' : 'offline') + '</span>';
     }
 

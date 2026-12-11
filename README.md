@@ -65,6 +65,16 @@ The map now labels every known place that has room (not just a Harare shortlist,
 
 Passengers already rate drivers. Now drivers rate passengers too. When a trip completes, the driver's trip summary ends with *Rate your passenger: reply 1 to 5*, and a reply of `1`-`5` (or `rate 4`) stores the score on the rider. Every later ride request shows the rider's average on the driver's phone (`4.8 (12 ratings)`, or `New rider`), and riders who average under 3.5 across at least 3 ratings are flagged `low rating` so a driver can decline with full information. A trip can be rated once, an unanswered prompt is dropped when the next request arrives, and the score is kept in the rider's session so it survives restarts.
 
+## Driver licence
+
+When an admin approves a driver's KYC, Famba issues them a **Famba driver licence**: a numbered, dated, revocable permit to drive on the platform, like `FAM-K7Q3-M9XD`. The driver is told on WhatsApp, can send `licence` at any time, and sees it on their web console with a link and a *View licence* page they can show or print. Drivers verified before licences existed get theirs automatically the first time they ask.
+
+**Passengers can check it.** `/l/<number>` is a public page (no login, no scripts from elsewhere) with the licence status, first name and initial, car, plate, rating and dates, plus a QR code. It never shows a phone number, ID number or photo. A passenger can also WhatsApp `check FAM-K7Q3-M9XD`, and the "Driver confirmed" message carries the driver's licence link. Numbers are random, not sequential, and lookups are limited to 60 a minute per address.
+
+**Admin control.** `GET /api/admin/licences`, then `POST /api/admin/licence/:driverId/issue | renew | revoke | reinstate` (revoke takes `{ "reason": "..." }`). Revoking takes the driver offline and blocks them from going online. A rejected KYC shows the licence as *suspended*. Licences last `LICENCE_VALID_DAYS` (default 365); set `LICENCE_ENFORCE_EXPIRY=true` to stop expired licences going online, otherwise expiry is shown but not enforced.
+
+This is Famba's own platform licence. It is not a government driving licence and never replaces one: KYC still requires a photo of the driver's real licence.
+
 ## Driver verification (KYC)
 
 Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:

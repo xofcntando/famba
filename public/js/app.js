@@ -1299,6 +1299,7 @@
       $('#drv-sub-status').textContent = sb.active ? sb.daysLeft + ' day' + (sb.daysLeft === 1 ? '' : 's') + ' left' : 'Expired — pay to go online';
       bindKyc();
       paintKyc();
+      paintLicence(d);
       $('#drv-pay-list').innerHTML = me.payments.map((p) =>
         '<div>' + esc(p.reference) + ' · ' + usd(p.amountCents / 100) + ' · ' + esc(p.status) + '</div>').join('');
     } catch (ex) {
@@ -1306,6 +1307,31 @@
       localStorage.removeItem('famba_token'); localStorage.removeItem('famba_driver'); S.drv.id = null;
       authBox.style.display = ''; meBox.style.display = 'none';
     }
+  }
+
+  async function paintLicence(d) {
+    const st = $('#drv-lic-status'); if (!st) return;
+    const act = $('#drv-lic-actions');
+    try {
+      const r = await apiGet('/api/drivers/' + d.id + '/licence');
+      const l = r.licence;
+      if (!l) {
+        st.textContent = 'Not issued'; $('#drv-lic-num').textContent = '';
+        $('#drv-lic-msg').textContent = 'Issued once your documents are approved.'; act.style.display = 'none'; return;
+      }
+      const label = { valid: 'Valid', expired: 'Expired', suspended: 'Suspended', revoked: 'Revoked' }[l.status] || l.status;
+      st.textContent = label;
+      st.style.color = l.status === 'valid' ? 'var(--brand-400)' : 'var(--clay-500)';
+      $('#drv-lic-num').textContent = l.number;
+      $('#drv-lic-msg').textContent = l.status === 'valid'
+        ? 'Valid for ' + l.daysLeft + ' more days. Passengers can check it from the link.'
+        : (l.revokedReason || 'This licence is not valid right now. Contact Famba support.');
+      $('#drv-lic-open').href = '/l/' + encodeURIComponent(l.number);
+      $('#drv-lic-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(l.url); toast('Licence link copied'); } catch (e) { toast(l.url); }
+      };
+      act.style.display = '';
+    } catch (e) { st.textContent = '—'; }
   }
 
   const adminTok = () => sessionStorage.getItem('famba_admin_token') || '';

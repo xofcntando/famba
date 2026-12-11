@@ -30,6 +30,7 @@ const features = require('./lib/features');
 const kyc = require('./lib/kyc');
 const webauth = require('./lib/webauth');
 const join = require('./lib/join');
+const licence = require('./lib/licence');
 const reverse = require('./lib/reverse');
 
 const app = express();
@@ -459,6 +460,58 @@ app.get('/t/:token', (req, res) => {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
   res.sendFile(path.join(__dirname, 'public', 'track.html'));
 });
+
+/* ------------------------------------------------------------ driver licence */
+
+/* Public check: 60 lookups a minute per address, so numbers cannot be guessed at speed. */
+const licenceHits = new Map();
+function licenceThrottled(ip) {
+  const t = Date.now();
+  const hits = (licenceHits.get(ip) || []).filter((x) => t - x < 60000);
+  hits.push(t);
+  licenceHits.set(ip, hits);
+  if (licenceHits.size > 5000) for (const [k, v] of licenceHits) if (!v.length || t - v[v.length - 1] > 60000) licenceHits.delete(k);
+  return hits.length > 60;
+}
+
+app.get('/api/licence/:number', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  if (licenceThrottled(req.ip)) return res.status(429).json({ error: 'Too many lookups. Try again in a minute.' });
+  const d = licence.byNumber(req.params.number);
+  const v = d && licence.publicView(d);
+  if (!v) return res.status(404).json({ error: 'No Famba licence matches that number.' });
+  res.json(v);
+});
+app.get('/api/licence/:number/qr.svg', async (req, res) => {
+  const d = licence.byNumber(req.params.number);
+  if (!d) return res.status(404).end();
+  const svg = await require('qrcode').toString(licence.url(d.licence.number), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#08081A', light: '#FFFFFF' } });
+  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=3600').send(svg);
+});
+app.get('/l/:number', (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
+  res.sendFile(path.join(__dirname, 'public', 'licence.html'));
+});
+
+/* A driver's own licence. Verified drivers from before licences existed get theirs on first look. */
+app.get('/api/drivers/:id/licence', driverAuth, (req, res) => {
+  licence.ensure(req.driver);
+  res.json({ licence: licence.ownerView(req.driver) });
+});
+
+app.get('/api/admin/licences', adminAuth, (req, res) => res.json({ licences: licence.list() }));
+function licenceAdmin(fn) {
+  return (req, res) => {
+    const d = drivers.byId(req.params.id);
+    if (!d) return res.status(404).json({ error: 'Driver not found' });
+    try { fn(d, req.body || {}); res.json({ ok: true, licence: licence.ownerView(d) }); }
+    catch (e) { res.status(422).json({ error: e.message }); }
+  };
+}
+app.post('/api/admin/licence/:id/issue', adminAuth, licenceAdmin((d) => licence.issue(d, 'admin')));
+app.post('/api/admin/licence/:id/renew', adminAuth, licenceAdmin((d) => licence.renew(d, 'admin')));
+app.post('/api/admin/licence/:id/revoke', adminAuth, licenceAdmin((d, b) => licence.revoke(d, b.reason, 'admin')));
+app.post('/api/admin/licence/:id/reinstate', adminAuth, licenceAdmin((d) => licence.reinstate(d, 'admin')));
 
 /* Admin: SOS alerts raised from WhatsApp. */
 app.get('/api/admin/sos', adminAuth, (req, res) => {

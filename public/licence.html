@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<meta name="theme-color" content="#08081A" />
+<title>Famba driver licence</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  /* Self-contained on purpose: opened on a passenger's phone at the kerb, often on a small bundle. */
+  *{box-sizing:border-box}
+  body{margin:0;background:#08081A;color:#ECECFA;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:20px;
+    background-image:radial-gradient(700px 400px at 20% -10%,rgba(139,92,246,.28),transparent 65%),radial-gradient(600px 360px at 100% 0,rgba(255,176,32,.10),transparent 60%)}
+  main{width:100%;max-width:440px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:18px}
+  .brand img{width:32px;height:32px;border-radius:9px}
+  .lic{position:relative;overflow:hidden;border-radius:22px;padding:22px;border:1px solid rgba(167,139,250,.4);
+    background:linear-gradient(150deg,#2A1B63 0%,#15152E 55%,#0E0E24 100%);box-shadow:0 30px 70px -30px rgba(124,58,237,.6)}
+  .lic::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,176,32,.25),transparent)}
+  .kicker{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#A3A3CC}
+  .num{font:700 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;margin:6px 0 14px;word-break:break-all}
+  .badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;font-weight:700;font-size:14px;background:#3E3E6B}
+  .badge i{width:9px;height:9px;border-radius:50%;background:#A3A3CC}
+  .valid{background:rgba(34,197,94,.18);color:#86efac}.valid i{background:#22c55e}
+  .expired,.suspended{background:rgba(255,176,32,.18);color:#fde68a}.expired i,.suspended i{background:#FFB020}
+  .revoked,.notfound{background:rgba(229,72,77,.2);color:#ffb4b6}.revoked i,.notfound i{background:#e5484d}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:18px 0 0}
+  dt{color:#A3A3CC;font-size:14px}dd{margin:0;font-weight:600;text-align:right}
+  .plate{display:inline-block;padding:2px 10px;border-radius:6px;background:#FFD866;color:#1c1400;font-weight:800;letter-spacing:.06em}
+  .qr{display:flex;align-items:center;gap:14px;margin-top:18px;padding-top:16px;border-top:1px dashed rgba(255,255,255,.18)}
+  .qr img{width:84px;height:84px;border-radius:10px;background:#fff;padding:4px}
+  .muted{color:#A3A3CC;font-size:13px}
+  .card{background:#15152E;border:1px solid #2A2A4D;border-radius:16px;padding:18px;margin-top:14px}
+  button{font:inherit;font-weight:700;color:#fff;background:linear-gradient(135deg,#A78BFA,#7C3AED);border:0;border-radius:12px;padding:12px 16px;width:100%;margin-top:14px;cursor:pointer}
+  .hide{display:none}
+  @media print{body{background:#fff;color:#000}button,.brand,.note{display:none}.lic{box-shadow:none;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="/logo.svg" alt="" width="32" height="32" /> Famba</div>
+
+  <section id="card" class="lic hide" aria-live="polite">
+    <div class="kicker">Famba driver licence</div>
+    <div class="num" id="num"></div>
+    <span class="badge" id="badge"><i></i><span id="badge-t"></span></span>
+    <dl>
+      <dt>Driver</dt><dd id="name"></dd>
+      <dt>Car</dt><dd id="car"></dd>
+      <dt>Number plate</dt><dd><span class="plate" id="plate"></span></dd>
+      <dt>Rating</dt><dd id="rating"></dd>
+      <dt>Issued</dt><dd id="issued"></dd>
+      <dt>Valid until</dt><dd id="until"></dd>
+    </dl>
+    <div class="qr"><img id="qr" alt="QR code for this licence" width="84" height="84" /><div class="muted">Scan to check this licence is genuine and still valid.</div></div>
+  </section>
+
+  <section id="bad" class="card hide">
+    <span class="badge notfound"><i></i>Not found</span>
+    <p id="bad-msg" style="margin:12px 0 0"></p>
+    <p class="muted">If a driver cannot show a valid Famba licence that matches the car's number plate, do not get in.</p>
+  </section>
+
+  <p class="muted note" id="note"></p>
+  <button id="print" class="hide" type="button">Print or save as PDF</button>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var number = decodeURIComponent(location.pathname.split('/').pop() || '');
+  var LABEL = { valid: 'Valid', expired: 'Expired', suspended: 'Suspended', revoked: 'Revoked' };
+  function date(ts) { try { return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
+  function fail(msg) { $('bad-msg').textContent = msg; $('bad').classList.remove('hide'); }
+
+  fetch('/api/licence/' + encodeURIComponent(number), { cache: 'no-store' })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (x) {
+      if (!x.ok) return fail(x.j.error || 'Could not check this licence.');
+      var v = x.j;
+      $('num').textContent = v.number;
+      $('badge').className = 'badge ' + v.status;
+      $('badge-t').textContent = LABEL[v.status] || v.status;
+      $('name').textContent = v.name;
+      $('car').textContent = v.vehicle || '-';
+      $('plate').textContent = v.plate || '-';
+      $('rating').textContent = v.rating ? v.rating.toFixed(1) + ' / 5 (' + v.trips + ' trips)' : 'New driver';
+      $('issued').textContent = date(v.issuedAt);
+      $('until').textContent = date(v.validUntil);
+      $('qr').src = '/api/licence/' + encodeURIComponent(v.number) + '/qr.svg';
+      $('card').classList.remove('hide');
+      $('print').classList.remove('hide');
+      $('note').textContent = v.status === 'valid'
+        ? 'Check that the name and number plate match the driver and car in front of you.'
+        : 'This licence is not valid right now. Do not travel with this driver.';
+      document.title = 'Famba licence ' + v.number;
+    })
+    .catch(function () { fail('Could not reach Famba. Check your connection and try again.'); });
+
+  $('print').addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>

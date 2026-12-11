@@ -215,6 +215,39 @@ h.run('Famba rider features', async () => {
     h.has(r.text, 'Earned');
   });
 
+  h.group('rider ratings');
+
+  await atest('the driver is asked to rate the rider when the trip completes', async () => {
+    const out = sentTo(DRV).map((m) => m.text).join('\n');
+    h.has(out, 'Rate your passenger');
+    h.ok(conv.session(DRV).ratePassengerRideId);
+  });
+
+  await atest('a new rider shows as new on a ride request', async () => {
+    h.has(features.passengerBadge('+263772339999'), 'New rider');
+  });
+
+  await atest('the driver rating the rider stores the score on the rider', async () => {
+    const r = await say(DRV, '4');
+    h.has(r.text, 'Thanks');
+    const st = features.passengerStats(P2);
+    h.eq(st.count, 1);
+    h.eq(st.avg, 4);
+    h.eq(conv.session(DRV).ratePassengerRideId, null);
+  });
+
+  await atest('a second reply cannot rate the same trip twice', async () => {
+    await say(DRV, '1');
+    h.eq(features.passengerStats(P2).count, 1);
+  });
+
+  await atest('the badge shows the average and flags consistently low riders', async () => {
+    h.has(features.passengerBadge(P2), '4.0');
+    const s = conv.session('+263772330077');
+    s.paxRatingSum = 6; s.paxRatingCount = 4; // average 1.5
+    h.has(features.passengerBadge('+263772330077'), 'low rating');
+  });
+
   await atest('help mentions the new commands', async () => {
     const r = await say(P2, 'help');
     h.has(r.text, 'share trip');

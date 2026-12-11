@@ -61,6 +61,10 @@ The public Nominatim server is for light use. For real volume run your own or us
 
 The map now labels every known place that has room (not just a Harare shortlist, which left Bulawayo and Gweru almost unlabelled), names each driver's position under their pin, and names the pickup and drop-off of a ride.
 
+## Rider ratings
+
+Passengers already rate drivers. Now drivers rate passengers too. When a trip completes, the driver's trip summary ends with *Rate your passenger: reply 1 to 5*, and a reply of `1`-`5` (or `rate 4`) stores the score on the rider. Every later ride request shows the rider's average on the driver's phone (`4.8 (12 ratings)`, or `New rider`), and riders who average under 3.5 across at least 3 ratings are flagged `low rating` so a driver can decline with full information. A trip can be rated once, an unanswered prompt is dropped when the next request arrives, and the score is kept in the rider's session so it survives restarts.
+
 ## Driver verification (KYC)
 
 Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:

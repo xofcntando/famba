@@ -38,8 +38,23 @@ const PORT = Number(process.env.PORT || 3000);
 
 app.disable('x-powered-by');
 app.use(compression());
-app.use(express.json({ limit: '256kb' }));
-app.use(express.urlencoded({ extended: false }));
+
+/* Baseline security headers. No CSP on purpose: the pages use inline scripts and Google Fonts. */
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()',
+    'Strict-Transport-Security': 'max-age=15552000',
+  });
+  next();
+});
+
+/* Webhook signatures are computed over the exact bytes sent, so keep them. */
+const keepRaw = (req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/')) req.rawBody = buf; };
+app.use(express.json({ limit: '256kb', verify: keepRaw }));
+app.use(express.urlencoded({ extended: false, verify: keepRaw }));
 
 /* ------------------------------------------------------------------ static */
 
@@ -109,6 +124,32 @@ function driverAuth(req, res, next) {
 }
 
 const adminAuth = admin.middleware;
+
+/** Is this request from an admin, or from a verified driver who may see exact pickups? */
+function isAdminReq(req) {
+  return admin.enabled() && admin.valid(req.get('x-admin-token'));
+}
+function isWorkingDriverReq(req) {
+  const tok = req.get('x-driver-token');
+  if (!tok) return false;
+  return drivers.all().some((d) => d.verified && kyc.ok(d) && drivers.authorized(d, tok));
+}
+
+/* The live stream is public, so only coarse, non-personal events go out on it. */
+events.setFilter((type, p) => {
+  if (type.startsWith('ride:') || type === 'rides:expired') {
+    const v = (p && p.ride) || p || {};
+    return { id: v.id, status: v.status, city: v.city };
+  }
+  if (type === 'driver:online' || type === 'driver:offline' || type === 'driver:location' || type === 'driver:presence' || type === 'driver:joined') {
+    return p && p.id ? { id: p.id, name: p.name, city: p.city, location: p.location, locationAt: p.locationAt,
+      locationSource: p.locationSource, heading: p.heading, speedKmh: p.speedKmh, accuracyM: p.accuracyM } : null;
+  }
+  if (type === 'presence:sweep') return p;
+  /* The simulator chat window is the only consumer of message events, and it only exists in simulator mode. */
+  if ((type === 'wa:out' || type === 'wa:in') && wa.providerName() === 'famba') return p;
+  return null; // sos, payments, kyc, licence...: never on a public stream
+});
 
 app.post('/api/admin/login', (req, res) => {
   try {
@@ -365,13 +406,19 @@ app.get('/api/resolve', (req, res) => {
 /* ------------------------------------------------------------------- rides */
 
 app.get('/api/rides', (req, res) => {
-  res.json({ rides: rides.list({ status: req.query.status, city: req.query.city, limit: Number(req.query.limit || 50) }) });
+  const precise = isAdminReq(req) || isWorkingDriverReq(req);
+  const list = rides.list({ status: req.query.status, city: req.query.city, limit: Math.min(100, Number(req.query.limit || 50)) });
+  res.json({ rides: list.map((v) => rides.redact(v, precise)) });
 });
 
 app.get('/api/rides/:id', (req, res) => {
   const r = rides.byId(req.params.id);
   if (!r) return res.status(404).json({ error: 'Ride not found' });
-  res.json(rides.view(r));
+  /* The full ride (pickup code, exact points) goes only to its own passenger, an admin,
+   * or a verified driver. Anyone else gets the redacted public view. */
+  const own = rides.passengerAuthorized(r, req.get('x-passenger-token'));
+  if (own || isAdminReq(req)) return res.json(rides.view(r));
+  res.json(rides.redact(rides.view(r), isWorkingDriverReq(req)));
 });
 
 /* ------------------------------------------------------- driver KYC (web) */
@@ -700,7 +747,7 @@ app.get('/api/stats', (req, res) => {
 
 /* ---------------------------------------------------------------- messages */
 
-app.get('/api/messages', (req, res) => {
+app.get('/api/messages', adminAuth, (req, res) => {
   const phone = req.query.phone;
   const list = phone ? wa.history(phone, Number(req.query.limit || 100)) : wa.recent(Number(req.query.limit || 120));
   res.json({ messages: list });
@@ -727,7 +774,27 @@ app.get('/api/whatsapp/webhook', (req, res) => {
   res.status(200).send(String(challenge));
 });
 
+/**
+ * Meta signs every webhook with the app secret (X-Hub-Signature-256). With
+ * WA_APP_SECRET set, unsigned or wrongly signed posts are refused, so nobody
+ * can pose as a customer or driver by posting to this URL.
+ */
+function metaSignatureOk(req) {
+  const secret = process.env.WA_APP_SECRET;
+  if (!secret) {
+    if (wa.providerName() === 'meta' && !metaSignatureOk.warned) {
+      metaSignatureOk.warned = true;
+      console.warn('[famba] WA_APP_SECRET is not set: WhatsApp webhooks are NOT signature-checked. Set it before going live.');
+    }
+    return true;
+  }
+  const given = String(req.get('x-hub-signature-256') || '');
+  const want = 'sha256=' + require('crypto').createHmac('sha256', secret).update(req.rawBody || Buffer.alloc(0)).digest('hex');
+  return given.length === want.length && require('crypto').timingSafeEqual(Buffer.from(given), Buffer.from(want));
+}
+
 app.post('/api/whatsapp/webhook', async (req, res) => {
+  if (!metaSignatureOk(req)) return res.status(401).send('Bad signature');
   // Meta retries aggressively on non-200, so acknowledge before we work.
   res.status(200).send('EVENT_RECEIVED');
   try {
@@ -738,7 +805,20 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
   }
 });
 
+/** Twilio signs url + sorted POST params with the auth token (X-Twilio-Signature). */
+function twilioSignatureOk(req) {
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  if (!token) return true;
+  const base = String(process.env.PUBLIC_URL || '').replace(/\/+$/, '') + '/api/whatsapp/twilio';
+  const body = req.body || {};
+  const data = base + Object.keys(body).sort().map((k) => k + body[k]).join('');
+  const want = require('crypto').createHmac('sha1', token).update(data).digest('base64');
+  const given = String(req.get('x-twilio-signature') || '');
+  return given.length === want.length && require('crypto').timingSafeEqual(Buffer.from(given), Buffer.from(want));
+}
+
 app.post('/api/whatsapp/twilio', async (req, res) => {
+  if (!twilioSignatureOk(req)) return res.status(401).send('Bad signature');
   res.type('text/xml').send('<Response></Response>');
   try {
     const msgs = wa.parseTwilio(req.body || {});
@@ -756,6 +836,12 @@ app.post('/api/whatsapp/twilio', async (req, res) => {
  * render the chat. No mocking — this is the shipping bot.
  */
 app.post('/api/sim/message', async (req, res) => {
+  /* The simulator lets the caller pose as ANY phone number. It exists for demos
+   * and tests only: once a real WhatsApp provider is live it is switched off
+   * (set SIM_ENABLED=true to override, e.g. on a staging copy). */
+  if (wa.providerName() !== 'famba' && !/^(1|true|yes)$/i.test(String(process.env.SIM_ENABLED || ''))) {
+    return res.status(404).json({ error: 'The simulator is disabled on this server.' });
+  }
   const b = req.body || {};
   const from = nlp.normalizePhone(b.from || '+263771234567');
   if (!from) return res.status(400).json({ error: 'A phone number is required' });

@@ -75,6 +75,18 @@ When an admin approves a driver's KYC, Famba issues them a **Famba driver licenc
 
 This is Famba's own platform licence. It is not a government driving licence and never replaces one: KYC still requires a photo of the driver's real licence.
 
+## Going live: security checklist
+
+Set these on the host before real passengers use the site.
+
+- `WHATSAPP_PROVIDER=meta`, `WA_PHONE_NUMBER_ID`, `WA_TOKEN`, `WA_VERIFY_TOKEN`, and **`WA_APP_SECRET`** (Meta app secret). With the secret set, webhooks must carry a valid `X-Hub-Signature-256`, so nobody can pose as a customer by posting to the webhook. For Twilio set `TWILIO_AUTH_TOKEN` and `PUBLIC_URL` so `X-Twilio-Signature` is checked.
+- `WHATSAPP_NUMBER` so the site shows the real Register/Request buttons and QR codes.
+- `ADMIN_USER`, `ADMIN_PASS`, `ADMIN_PHONES`, `SOS_PHONES`, and `PUBLIC_URL` (the https address of the site).
+- `KYC_DIR` on a persistent disk. Without one, a redeploy deletes driver ID photos.
+- The WhatsApp simulator (`/api/sim/message`) lets a caller pose as any phone number, so it is switched off automatically once a real provider is live. `SIM_ENABLED=true` overrides that on a staging copy only.
+
+What is public: driver names, cars, plates, ratings and live positions (the map needs them), and ride requests with first name only and locations rounded to about 1 km. Pickup codes, phone numbers and exact points go only to the ride's own passenger, a verified driver, or an admin. The live stream carries only ride status and driver positions; SOS, payments, KYC and WhatsApp messages never go on it. `/api/messages` is admin only.
+
 ## Driver verification (KYC)
 
 Passengers get into a stranger's car, so a driver proves who they are before taking a ride. A new driver (WhatsApp or web) gives:

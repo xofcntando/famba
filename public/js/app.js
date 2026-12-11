@@ -178,13 +178,13 @@
     try {
       const [d, r, st] = await Promise.all([
         apiGet('/api/drivers'),
-        apiGet('/api/rides?limit=40'),
+        apiGet('/api/rides?limit=40', adminTok() ? adminHdr() : {}),
         apiGet('/api/stats'),
       ]);
       S.drivers = d.drivers || [];
       S.rides = r.rides || [];
       S.stats = st;
-      if (S.pax.rideId) { try { S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId); } catch (e) { if (/not found/i.test(e.message)) clearPaxRide(); } }
+      if (S.pax.rideId) { try { S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId, paxHeaders()); } catch (e) { if (/not found/i.test(e.message)) clearPaxRide(); } }
       paintAll();
     } catch (e) { /* transient */ }
   }
@@ -532,7 +532,7 @@
   async function syncPaxRide() {
     if (!S.pax.rideId) return;
     try {
-      S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId);
+      S.pax.ride = await apiGet('/api/rides/' + S.pax.rideId, paxHeaders());
       paintPassenger();
     } catch (e) {
       if (/not found/i.test(e.message)) clearPaxRide();

@@ -261,6 +261,11 @@
      * drawn. Without this the dense northern suburbs turn into mush. */
     const placeG = el('g');
     const taken = [];
+    const minor = [];
+    const fits = (box) => !taken.some((t) => !(
+      box[0] > t[0] + t[2] || box[0] + box[2] < t[0] ||
+      box[1] > t[1] + t[3] || box[1] + box[3] < t[1]
+    ));
 
     /* CBD first so it always wins a slot, then by distance from centre */
     const ordered = data.places.slice().sort((a, b) => {
@@ -281,7 +286,11 @@
         opacity: isCbd ? 1 : 0.85,
       }));
 
-      if (!LABELLED.has(p.name)) continue;
+      /* Priority names first (they were sorted by distance from the centre), every other place
+       * gets a smaller label if there is room. This is what names Bulawayo, Gweru and the
+       * rest, where none of the Harare priority names exist. */
+      const priority = isCbd || LABELLED.has(p.name);
+      if (!priority) { minor.push([p, x, y]); continue; }
 
       const size = isCbd ? 13 : 10.5;
       const tw = p.name.length * size * 0.56 + 6;
@@ -305,6 +314,19 @@
       t.textContent = p.name;
       placeG.appendChild(t);
     }
+    for (const [p, x, y] of minor) {
+      const size = 9;
+      const tw = p.name.length * size * 0.56 + 6;
+      const box = [x + 7, y - size * 0.75, tw, size * 1.15];
+      if (box[0] + box[2] > W - 4 || !fits(box)) continue;
+      taken.push(box);
+      const t = el('text', {
+        x: x + 7, y: y + size * 0.36, fill: '#7E948A', 'font-size': String(size),
+        'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '500', opacity: '0.9',
+      });
+      t.textContent = p.name;
+      placeG.appendChild(t);
+    }
     svg.appendChild(placeG);
 
     /* ---- live layers ---- */
@@ -322,6 +344,15 @@
     /* ------------------------------------------------------------ live API */
 
     const driverNodes = new Map();
+
+    function shortName(n, max) {
+      const t = String(n || '');
+      return t.length > max ? t.slice(0, max - 1) + '\u2026' : t;
+    }
+
+    function haloText(x, y, text, fill) {
+      return el('text', { x, y, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill, stroke: '#08081A', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
+    }
 
     function carPin(x, y, state) {
       const g = el('g', { transform: `translate(${x},${y})`, filter: 'url(#pinShadow)' });
@@ -373,11 +404,18 @@
         node.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
         node.style.cursor = 'pointer';
 
-        if (!node.querySelector('title')) {
-          const t = el('title');
-          t.textContent = `${d.name} · ${d.vehicle || 'car'} · ${d.location.name}`;
-          node.appendChild(t);
+        let t = node.querySelector('title');
+        if (!t) { t = el('title'); node.appendChild(t); }
+        t.textContent = `${d.name} · ${d.vehicle || 'car'} · ${d.location.name}`;
+
+        /* Say where the car is, in words. Hidden on a crowded map where labels would overlap. */
+        let lab = node.querySelector('.drv-label');
+        if (!lab) {
+          lab = el('text', { class: 'drv-label', x: 0, y: 19, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill: '#E8F0EC', stroke: '#08081A', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
+          node.appendChild(lab);
         }
+        lab.textContent = shortName(d.location.name, 26);
+        lab.style.display = list.length <= 8 ? '' : 'none';
       }
 
       for (const [id, node] of driverNodes) {
@@ -419,6 +457,16 @@
         }));
         pin.appendChild(el('circle', { cx: 0, cy: -10.5, r: 2.6, fill: '#0C0C22' }));
         rideLayer.appendChild(pin);
+
+        /* name both ends, so "where is this ride going" needs no tooltip */
+        if (list.length <= 3 && !done) {
+          const la = haloText(a[0], a[1] - 12, shortName(r.pickup.name, 24), '#7CF0B2');
+          la.textContent = shortName(r.pickup.name, 24);
+          const lb = haloText(b[0], b[1] + 12, shortName(r.dropoff.name, 24), '#FF9B86');
+          lb.textContent = shortName(r.dropoff.name, 24);
+          rideLayer.appendChild(la);
+          rideLayer.appendChild(lb);
+        }
       }
     }
 

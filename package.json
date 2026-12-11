@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/geo.test.js && node test/nlp.test.js && node test/rides.test.js && node test/conversation.test.js && node test/drivers.test.js && node test/live.test.js && node test/features.test.js && node test/kyc.test.js"
+    "test": "node test/geo.test.js && node test/nlp.test.js && node test/rides.test.js && node test/conversation.test.js && node test/drivers.test.js && node test/live.test.js && node test/features.test.js && node test/kyc.test.js && node test/webauth.test.js && node test/reverse.test.js"
   },
   "engines": {
     "node": ">=18"
@@ -26,6 +26,7 @@
     "compression": "^1.8.2",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "mongodb": "^7.10.0"
+    "mongodb": "^7.10.0",
+    "qrcode": "^1.5.4"
   }
 }

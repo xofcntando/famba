@@ -28,6 +28,9 @@ const admin = require('./lib/admin');
 const routing = require('./lib/routing');
 const features = require('./lib/features');
 const kyc = require('./lib/kyc');
+const webauth = require('./lib/webauth');
+const join = require('./lib/join');
+const reverse = require('./lib/reverse');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -66,6 +69,7 @@ app.get('/api/config', (req, res) => {
     settings: s,
     platform: { feePct: s.commissionPct, subscriptionUsd: s.subscriptionCents / 100, subscriptionDays: s.subscriptionDays, trialDays: s.trialDays, innbucksNumber: s.innbucksNumber },
     fare: geo.FARE,
+    whatsapp: join.info(),
     cities: Object.keys(geo.CITIES).map((k) => ({ key: k, name: geo.CITIES[k].name })),
     placeCount: geo.allPlaces().length,
     presenceTtlMin: Math.round(drivers.PRESENCE_TTL_MS / 60000),
@@ -117,19 +121,72 @@ app.post('/api/admin/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-/** Register a real driver: name, phone, car, plate, city, location, own InnBucks, PIN. */
+/* ------------------------------------------------- join on WhatsApp (QR) */
+
+app.get('/api/whatsapp/join', (req, res) => res.json(join.info()));
+
+app.get('/api/whatsapp/qr.svg', async (req, res) => {
+  const svg = await join.qrSvg(req.query.kind === 'passenger' ? 'passenger' : 'driver');
+  if (!svg) return res.status(404).json({ error: 'WHATSAPP_NUMBER is not set' });
+  res.set('Content-Type', 'image/svg+xml').set('Cache-Control', 'public, max-age=3600').send(svg);
+});
+
+/* ----------------- web access proven by a code sent to the driver's WhatsApp */
+
+/**
+ * Always answers the same way, so it cannot be used to find out which numbers
+ * are drivers. The website then asks for the code.
+ */
+app.post('/api/drivers/whatsapp/code', async (req, res) => {
+  try {
+    const phone = drivers.normPhone((req.body || {}).phone);
+    const code = webauth.issue(phone, req.ip);
+    const text = `Your Famba code is *${code}*. It works for 10 minutes. If you did not ask for it, ignore this message.`;
+    const r = await wa.send(phone, text, { otpCode: code });
+    res.json({ ok: true, delivered: r.ok !== false, provider: wa.providerName(), minutes: Math.round(webauth.CODE_TTL_MS / 60000) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+});
+
+/**
+ * A right code for a registered number logs the driver in. A right code for a
+ * new number returns a one-use proof that /api/drivers/register insists on.
+ */
+app.post('/api/drivers/whatsapp/verify', (req, res) => {
+  const b = req.body || {};
+  const phone = drivers.normPhone(b.phone);
+  if (!phone || !webauth.check(phone, b.code)) return res.status(401).json({ error: 'That code is wrong or has expired. Ask for a new one.' });
+  const d = drivers.byPhone(phone);
+  if (d && (d.verified || d.pinHash)) {
+    drivers.openWebSession(d);
+    return res.json({ ok: true, status: 'logged_in', token: d.token, driver: drivers.publicView(d) });
+  }
+  res.json({ ok: true, status: 'new', phone, proof: webauth.makeProof(phone), draft: d ? { name: d.name, vehicle: d.vehicle, plate: d.plate, city: d.city } : null });
+});
+
+/** Register a real driver. The WhatsApp number must be proven first (see above). */
 app.post('/api/drivers/register', (req, res) => {
   try {
-    const d = drivers.register(req.body || {});
+    const b = req.body || {};
+    const phone = drivers.normPhone(b.phone);
+    if (!phone || !webauth.consumeProof(phone, b.proof)) {
+      return res.status(403).json({ error: 'Confirm your WhatsApp number first: we send you a code.' });
+    }
+    const d = drivers.register(b);
     res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
   } catch (e) { res.status(422).json({ error: e.message }); }
 });
 
+const pinFails = new Map(); // phone -> [timestamps]
 app.post('/api/drivers/login', (req, res) => {
+  const phone = drivers.normPhone((req.body || {}).phone) || 'x';
+  const t = Date.now();
+  const recent = (pinFails.get(phone) || []).filter((x) => t - x < 15 * 60000);
+  if (recent.length >= 5) return res.status(429).json({ error: 'Too many wrong PINs. Log in with a WhatsApp code instead.' });
   try {
     const d = drivers.login((req.body || {}).phone, (req.body || {}).pin);
+    pinFails.delete(phone);
     res.json({ ok: true, token: d.token, driver: drivers.publicView(d) });
-  } catch (e) { res.status(401).json({ error: e.message }); }
+  } catch (e) { recent.push(t); pinFails.set(phone, recent); res.status(401).json({ error: e.message }); }
 });
 
 /** The driver's own account, including what they owe the platform. */
@@ -183,12 +240,30 @@ app.delete('/api/admin/drivers/:id', adminAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+const GENERIC_PIN = /^(?:my |your |shared |current )?location$|^shared pin$/i;
+const refinedAt = new WeakMap();
+
+/** Replace a rough GPS label with the real road and suburb once OpenStreetMap answers. */
+function refineName(d, lat, lng, known) {
+  if (known) return;
+  const last = refinedAt.get(d) || 0;
+  if (Date.now() - last < 15000) return; // one lookup per driver per 15 s is plenty
+  refinedAt.set(d, Date.now());
+  reverse.lookup(lat, lng).then((label) => {
+    if (!label || !d.location || d.locationSource !== 'gps') return;
+    if (geo.haversineKm(d.location, { lat, lng }) > 0.3) return; // they have moved on, the next fix will name it
+    d.location.name = label;
+    db.save();
+    events.emit('driver:location', drivers.safeView(d));
+  }).catch(() => {});
+}
+
 /**
  * The "AI got my location" endpoint. Accepts either a place name or raw
  * coordinates and normalises both through the same gazetteer the WhatsApp bot
  * uses, so the console and the chat can never disagree about where a driver is.
  */
-app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
+app.post('/api/drivers/:id/location', driverAuth, async (req, res) => {
   const d = req.driver;
 
   const { lat, lng, name, place, live, accuracy, heading, speed } = req.body || {};
@@ -207,15 +282,19 @@ app.post('/api/drivers/:id/location', driverAuth, (req, res) => {
       // drop anything that arrives faster than we could usefully show it.
       const gap = Date.now() - (d.locationAt || 0);
       if (d.locationSource === 'gps' && gap < 1500) return res.json({ ok: true, throttled: true, driver: drivers.publicView(d) });
-      const near = geo.nearby({ lat: la, lng: ln }, 4, d.city)[0];
-      resolved = { name: near ? 'Near ' + near.name : 'On the road', lat: la, lng: ln, city: d.city };
+      /* Name it from what we already know right now, then upgrade the label from
+       * OpenStreetMap in the background so a slow lookup never delays a GPS fix. */
+      const known = reverse.cached(la, ln);
+      resolved = { name: known || reverse.fallbackLabel({ lat: la, lng: ln }, d.city), lat: la, lng: ln, city: d.city };
       drivers.touchLocation(d, resolved, 'gps', {
         accuracyM: accuracy != null ? Number(accuracy) : null,
         heading: heading != null && heading !== '' ? Number(heading) : null,
         speedMps: speed != null && speed !== '' ? Number(speed) : null,
       });
+      refineName(d, la, ln, known);
     } else {
-      resolved = { name: name || 'Shared location', lat: la, lng: ln, city: d.city };
+      const given = String(name || '').trim();
+      resolved = { name: given && !GENERIC_PIN.test(given) ? given : await reverse.nameFor({ lat: la, lng: ln }, d.city), lat: la, lng: ln, city: d.city };
       drivers.touchLocation(d, resolved, 'pin');
     }
   } else {
@@ -422,8 +501,7 @@ app.post('/api/rides', async (req, res) => {
         return res.status(422).json({ error: 'Pickup location is not valid', field: 'from' });
       }
       // A real GPS pin has no name. Tell the driver which area it is in.
-      const near = geo.nearby({ lat: la, lng: ln }, 4, city)[0];
-      const label = near ? 'My location (near ' + near.name + ')' : String(b.pickup.name || 'My location').slice(0, 60);
+      const label = 'My location (' + (await reverse.nameFor({ lat: la, lng: ln }, city)) + ')';
       a = { ok: true, place: { name: label, lat: la, lng: ln, city } };
     } else {
       a = geo.resolve(b.from || '', { city });

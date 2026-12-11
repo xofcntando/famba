@@ -123,6 +123,7 @@
   function renderConfig() {
     const c = S.cfg;
     if (!c) return;
+    paintJoin();
     const places = $('#stat-places');
     if (places) places.textContent = c.placeCount;
     const prov = $('#wa-provider');
@@ -1073,19 +1074,124 @@
     S.drv.id = r.driver.id;
   }
 
+  /* ----------------------------------------- join on WhatsApp (links + QR) */
+
+  function waJoin() { return (S.cfg && S.cfg.whatsapp) || { configured: false }; }
+
+  /**
+   * With a real WhatsApp number configured, every "register" button opens a
+   * chat with the word "driver" already typed and the QR code shows up.
+   * Without one they open the built-in simulator with the same message.
+   */
+  function paintJoin() {
+    const w = waJoin();
+    $$('[data-wa-join]').forEach((a) => {
+      if (w.configured) {
+        a.href = w.driverLink;
+        a.target = '_blank';
+        a.rel = 'noopener';
+      } else {
+        a.href = '#whatsapp';
+        a.addEventListener('click', () => { S.wa.prefill = 'driver'; });
+      }
+    });
+    $$('[data-wa-qrwrap]').forEach((box) => { box.hidden = !w.configured; });
+    $$('[data-wa-qr]').forEach((img) => { if (w.configured && !img.getAttribute('src')) img.src = '/api/whatsapp/qr.svg?kind=driver'; });
+    $$('[data-wa-number]').forEach((n) => { n.textContent = w.display || ''; });
+  }
+
   function wireDriverAuth() {
     const reg = $('#drv-reg-form'), login = $('#drv-login-form'), err = $('#drv-auth-err');
-    const tabReg = $('#drv-tab-reg'), tabLogin = $('#drv-tab-login');
+    const stepPhone = $('#drv-step-phone'), stepCode = $('#drv-step-code');
     if (!reg) return;
-    const show = (r) => {
-      reg.style.display = r ? '' : 'none';
-      login.style.display = r ? 'none' : '';
-      tabReg.className = 'btn btn-sm grow ' + (r ? 'btn-primary' : 'btn-ghost');
-      tabLogin.className = 'btn btn-sm grow ' + (r ? 'btn-ghost' : 'btn-primary');
+    const wa = { phone: '', proof: '', cooldown: 0, timer: null };
+
+    const showStep = (name) => {
+      stepPhone.hidden = name !== 'phone';
+      stepCode.hidden = name !== 'code';
+      reg.hidden = name !== 'details';
       err.textContent = '';
+      const first = { phone: '#wa-phone-in', code: '#wa-code-in', details: '#reg-name' }[name];
+      if (first) setTimeout(() => { const el = $(first); if (el) el.focus({ preventScroll: true }); }, 30);
     };
-    tabReg.addEventListener('click', () => show(true));
-    tabLogin.addEventListener('click', () => show(false));
+
+    const tickResend = () => {
+      const btn = $('#wa-code-resend');
+      clearInterval(wa.timer);
+      wa.cooldown = 30;
+      const paint = () => {
+        btn.disabled = wa.cooldown > 0;
+        btn.textContent = wa.cooldown > 0 ? 'Send again in ' + wa.cooldown + 's' : 'Send again';
+      };
+      paint();
+      wa.timer = setInterval(() => { wa.cooldown -= 1; paint(); if (wa.cooldown <= 0) clearInterval(wa.timer); }, 1000);
+    };
+
+    async function requestCode(phone) {
+      const btn = $('#wa-code-send');
+      btn.disabled = true;
+      err.textContent = '';
+      try {
+        const r = await apiPost('/api/drivers/whatsapp/code', { phone });
+        wa.phone = phone;
+        const msg = $('#wa-code-msg');
+        if (r.provider === 'famba') {
+          msg.innerHTML = '<b>Demo mode:</b> no real WhatsApp is connected, so the code appears in the simulator chat for this number.';
+          try {
+            const h = await apiGet('/api/messages?phone=' + encodeURIComponent(drvPhone(phone)) + '&limit=5');
+            const last = (h.messages || []).filter((m) => m.direction === 'out' && /Famba code/.test(m.text)).pop();
+            const m = last && /\*(\d{6})\*/.exec(last.text);
+            if (m) msg.innerHTML += ' Your code is <b class="mono">' + m[1] + '</b>.';
+          } catch (e) { /* the simulator chat still has it */ }
+        } else {
+          msg.innerHTML = 'We sent a 6 digit code to <b>' + esc(phone) + '</b> on WhatsApp. It works for ' + (r.minutes || 10) + ' minutes.' +
+            (r.delivered === false ? ' <span style="color:var(--gold-500)">It may be delayed. If nothing arrives, send “driver” to our WhatsApp first.</span>' : '');
+        }
+        $('#wa-code-in').value = '';
+        showStep('code');
+        tickResend();
+      } catch (ex) { err.textContent = ex.message; }
+      btn.disabled = false;
+    }
+
+    /* Same normalisation the server uses, so the demo can find its own message. */
+    function drvPhone(p) { return normalizePhone(p); }
+
+    stepPhone.addEventListener('submit', (e) => { e.preventDefault(); requestCode($('#wa-phone-in').value.trim()); });
+    $('#wa-code-resend').addEventListener('click', () => requestCode(wa.phone));
+    $('#wa-code-back').addEventListener('click', () => showStep('phone'));
+
+    stepCode.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      try {
+        const r = await apiPost('/api/drivers/whatsapp/verify', { phone: wa.phone, code: $('#wa-code-in').value });
+        if (r.status === 'logged_in') {
+          setSession(r);
+          toast('Welcome back, ' + r.driver.name.split(' ')[0] + '!');
+          await refresh();
+          paintAuth();
+          showStep('phone');
+          return;
+        }
+        wa.proof = r.proof;
+        $('#reg-phone').value = r.phone || wa.phone;
+        $('#reg-phone-show').textContent = r.phone || wa.phone;
+        if (r.draft) {
+          if (r.draft.name) $('#reg-name').value = r.draft.name;
+          if (r.draft.vehicle) $('#reg-vehicle').value = r.draft.vehicle;
+          if (r.draft.plate) $('#reg-plate').value = r.draft.plate;
+          if (r.draft.city) $('#reg-city').value = r.draft.city;
+        }
+        showStep('details');
+      } catch (ex) { err.textContent = ex.message; }
+    });
+
+    /* auto-submit when the sixth digit lands, and keep it numeric */
+    $('#wa-code-in').addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+      if (e.target.value.length === 6) stepCode.requestSubmit();
+    });
 
     let gps = null;
     $('#reg-place').addEventListener('input', () => { gps = null; $('#reg-gps-note').textContent = ''; });
@@ -1103,16 +1209,21 @@
       err.textContent = '';
       try {
         const r = await apiPost('/api/drivers/register', {
-          name: $('#reg-name').value, phone: $('#reg-phone').value, innbucks: $('#reg-innbucks').value,
+          name: $('#reg-name').value, phone: $('#reg-phone').value, proof: wa.proof, innbucks: $('#reg-innbucks').value,
           vehicle: $('#reg-vehicle').value, plate: $('#reg-plate').value, city: $('#reg-city').value,
           place: $('#reg-place').value, pin: $('#reg-pin').value,
           lat: gps ? gps.lat : undefined, lng: gps ? gps.lng : undefined,
         });
+        wa.proof = '';
         setSession(r);
         toast('Welcome to Famba, ' + r.driver.name.split(' ')[0] + '!');
         await refresh();
         paintAuth();
-      } catch (ex) { err.textContent = ex.message; }
+        showStep('phone');
+      } catch (ex) {
+        err.textContent = ex.message;
+        if (/WhatsApp number first/.test(ex.message)) showStep('phone');
+      }
     });
 
     login.addEventListener('submit', async (e) => {
@@ -1679,6 +1790,14 @@
     if (!S.wa.greeted) {
       resetWaChat();
       S.wa.greeted = true;
+    }
+    /* "Register on WhatsApp" with no real number configured lands here with
+     * the word "driver" ready to send, exactly what the wa.me link would do. */
+    if (S.wa.prefill) {
+      const text = S.wa.prefill;
+      S.wa.prefill = '';
+      const input = $('#wa-input');
+      if (input) { input.value = text; setTimeout(sendWa, 250); }
     }
   }
 

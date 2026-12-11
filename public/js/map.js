@@ -161,16 +161,16 @@
     const defs = el('defs');
     defs.innerHTML = `
       <radialGradient id="landGrad" cx="45%" cy="42%" r="72%">
-        <stop offset="0%" stop-color="#12201B"/>
-        <stop offset="100%" stop-color="#080D0B"/>
+        <stop offset="0%" stop-color="#16162F"/>
+        <stop offset="100%" stop-color="#080817"/>
       </radialGradient>
       <radialGradient id="cbdGlow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#00C46A" stop-opacity="0.20"/>
-        <stop offset="100%" stop-color="#00C46A" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.20"/>
+        <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="roadGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#2B3D36"/>
-        <stop offset="100%" stop-color="#1B2823"/>
+        <stop offset="0%" stop-color="#2D2D52"/>
+        <stop offset="100%" stop-color="#1E1E3C"/>
       </linearGradient>
       <filter id="pinShadow" x="-60%" y="-60%" width="220%" height="220%">
         <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000" flood-opacity="0.55"/>
@@ -205,7 +205,7 @@
       const ry = (p.ry / (bbox[1] - bbox[0])) * (H - 60);
       parkG.appendChild(el('ellipse', {
         cx: x, cy: y, rx: Math.max(9, rx), ry: Math.max(7, ry),
-        fill: '#0F3D28', opacity: '0.38',
+        fill: '#2B1A63', opacity: '0.38',
       }));
     }
     svg.appendChild(parkG);
@@ -239,7 +239,7 @@
       : 150;
     roadG.appendChild(el('ellipse', {
       cx: cbdXY[0], cy: cbdXY[1], rx: reach, ry: reach * 0.78,
-      stroke: '#243430', 'stroke-width': 2.2, opacity: '0.8', fill: 'none',
+      stroke: '#26264A', 'stroke-width': 2.2, opacity: '0.8', fill: 'none',
     }));
 
     svg.appendChild(roadG);
@@ -250,7 +250,7 @@
       const [x, y] = project(r.lat, r.lng);
       const ang = -18 + (i % 6) * 26;
       const g = el('g', { transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${ang})` });
-      g.appendChild(el('line', { x1: -22, y1: 0, x2: 22, y2: 0, stroke: '#3A5148', 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
+      g.appendChild(el('line', { x1: -22, y1: 0, x2: 22, y2: 0, stroke: '#3F3F6E', 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
       roadLabels.appendChild(g);
     });
     svg.appendChild(roadLabels);
@@ -282,7 +282,7 @@
       placeG.appendChild(el('circle', {
         cx: x, cy: y,
         r: isCbd ? 5 : 2.2,
-        fill: isCbd ? '#FFC53D' : '#4E6B60',
+        fill: isCbd ? '#FFC53D' : '#5C5C8E',
         opacity: isCbd ? 1 : 0.85,
       }));
 
@@ -304,7 +304,7 @@
 
       const t = el('text', {
         x: x + 8, y: y + size * 0.36,
-        fill: isCbd ? '#FFC53D' : '#93ABA1',
+        fill: isCbd ? '#FFC53D' : '#A3A3CC',
         'font-size': String(size),
         'font-family': 'Inter, system-ui, sans-serif',
         'font-weight': isCbd ? '700' : '500',
@@ -351,15 +351,15 @@
     }
 
     function haloText(x, y, text, fill) {
-      return el('text', { x, y, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill, stroke: '#070B09', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
+      return el('text', { x, y, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill, stroke: '#08081A', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
     }
 
     function carPin(x, y, state) {
       const g = el('g', { transform: `translate(${x},${y})`, filter: 'url(#pinShadow)' });
-      const colour = state === 'busy' ? '#FFC53D' : state === 'offline' ? '#5A6B64' : '#00C46A';
+      const colour = state === 'busy' ? '#FFC53D' : state === 'offline' ? '#5E5E86' : '#8B5CF6';
 
       g.appendChild(el('circle', { cx: 0, cy: 0, r: 11, fill: colour, opacity: '0.16' }));
-      g.appendChild(el('circle', { cx: 0, cy: 0, r: 7.5, fill: '#0B1411', stroke: colour, 'stroke-width': 2 }));
+      g.appendChild(el('circle', { cx: 0, cy: 0, r: 7.5, fill: '#0C0C22', stroke: colour, 'stroke-width': 2 }));
 
       /* little car glyph */
       const car = el('path', {
@@ -367,8 +367,8 @@
         fill: colour,
       });
       g.appendChild(car);
-      g.appendChild(el('circle', { cx: -2.1, cy: 1.7, r: 0.85, fill: '#0B1411' }));
-      g.appendChild(el('circle', { cx: 2.1, cy: 1.7, r: 0.85, fill: '#0B1411' }));
+      g.appendChild(el('circle', { cx: -2.1, cy: 1.7, r: 0.85, fill: '#0C0C22' }));
+      g.appendChild(el('circle', { cx: 2.1, cy: 1.7, r: 0.85, fill: '#0C0C22' }));
 
       return g;
     }
@@ -411,7 +411,7 @@
         /* Say where the car is, in words. Hidden on a crowded map where labels would overlap. */
         let lab = node.querySelector('.drv-label');
         if (!lab) {
-          lab = el('text', { class: 'drv-label', x: 0, y: 19, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill: '#E8F0EC', stroke: '#070B09', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
+          lab = el('text', { class: 'drv-label', x: 0, y: 19, 'text-anchor': 'middle', 'font-size': '9.5', 'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '600', fill: '#E8F0EC', stroke: '#08081A', 'stroke-width': '3', 'paint-order': 'stroke', 'pointer-events': 'none' });
           node.appendChild(lab);
         }
         lab.textContent = shortName(d.location.name, 26);
@@ -431,7 +431,7 @@
         const a = project(r.pickup.lat, r.pickup.lng);
         const b = project(r.dropoff.lat, r.dropoff.lng);
         const done = r.status === 'completed';
-        const colour = done ? '#4E6B60' : '#FF5A3C';
+        const colour = done ? '#5C5C8E' : '#FF5A3C';
 
         rideLayer.appendChild(el('path', {
           d: arc(a, b, 0.14),
@@ -445,9 +445,9 @@
 
         /* pickup */
         rideLayer.appendChild(el('circle', {
-          cx: a[0], cy: a[1], r: 7.5, fill: '#0B1411', stroke: '#00C46A', 'stroke-width': 2.6,
+          cx: a[0], cy: a[1], r: 7.5, fill: '#0C0C22', stroke: '#8B5CF6', 'stroke-width': 2.6,
         }));
-        rideLayer.appendChild(el('circle', { cx: a[0], cy: a[1], r: 2.4, fill: '#00C46A' }));
+        rideLayer.appendChild(el('circle', { cx: a[0], cy: a[1], r: 2.4, fill: '#8B5CF6' }));
 
         /* drop-off */
         const pin = el('g', { transform: `translate(${b[0]},${b[1]})`, filter: 'url(#pinShadow)' });
@@ -455,7 +455,7 @@
           d: 'M0,0 C-6,-8 -6,-15 0,-15 C6,-15 6,-8 0,0 Z',
           fill: colour,
         }));
-        pin.appendChild(el('circle', { cx: 0, cy: -10.5, r: 2.6, fill: '#0B1411' }));
+        pin.appendChild(el('circle', { cx: 0, cy: -10.5, r: 2.6, fill: '#0C0C22' }));
         rideLayer.appendChild(pin);
 
         /* name both ends, so "where is this ride going" needs no tooltip */
@@ -475,7 +475,7 @@
       const [x, y] = project(lat, lng);
       const c = el('circle', {
         cx: x, cy: y, r: 4, fill: 'none',
-        stroke: colour || '#00C46A', 'stroke-width': 2.5, opacity: '1',
+        stroke: colour || '#8B5CF6', 'stroke-width': 2.5, opacity: '1',
       });
       rideLayer.appendChild(c);
       const start = performance.now();
@@ -495,7 +495,7 @@
       routeLayer.innerHTML = '';
       if (!pts || pts.length < 2) return;
       const d = pts.map((p, i) => { const [x, y] = project(p.lat, p.lng); return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }).join(' ');
-      routeLayer.appendChild(el('path', { d, fill: 'none', stroke: '#0B1411', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '0.7' }));
+      routeLayer.appendChild(el('path', { d, fill: 'none', stroke: '#0C0C22', 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '0.7' }));
       routeLayer.appendChild(el('path', { d, fill: 'none', stroke: '#4DA3FF', 'stroke-width': 4.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
     }
 

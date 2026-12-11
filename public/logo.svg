@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Famba">
   <defs>
     <linearGradient id="fg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#3DDB92"/>
-      <stop offset="1" stop-color="#00A85B"/>
+      <stop offset="0" stop-color="#A78BFA"/>
+      <stop offset="1" stop-color="#7C3AED"/>
     </linearGradient>
     <linearGradient id="fgold" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#FFD866"/>
@@ -11,12 +11,12 @@
   </defs>
   <rect width="64" height="64" rx="16" fill="url(#fg)"/>
   <!-- the F is a road: a long stem and two turnings -->
-  <path d="M24 50V19" stroke="#04170E" stroke-width="9" stroke-linecap="round" fill="none"/>
-  <path d="M24 19H36" stroke="#04170E" stroke-width="9" stroke-linecap="round" fill="none"/>
-  <path d="M24 34H34" stroke="#04170E" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M24 50V19" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M24 19H36" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M24 34H34" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" fill="none"/>
   <!-- centre line down the road -->
-  <path d="M24 46V24" stroke="#3DDB92" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3.2 3.6" fill="none"/>
+  <path d="M24 46V24" stroke="#A78BFA" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3.2 3.6" fill="none"/>
   <!-- destination -->
   <circle cx="49" cy="19" r="6.5" fill="url(#fgold)"/>
-  <circle cx="49" cy="19" r="2.4" fill="#04170E"/>
+  <circle cx="49" cy="19" r="2.4" fill="#08081A"/>
 </svg>
